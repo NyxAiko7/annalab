@@ -30,11 +30,6 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          sha="$(sha256sum Annalab-debug.apk | cut -d' ' -f1)"
-          {
-            cat .github/release-notes.md
-            printf '\nSHA-256 APK: `%s`\n' "$sha"
-          } > /tmp/release-notes.md
           gh release create "$tag" Annalab-debug.apk \
             --title "Annalab ${tag#v}" \
-            --notes-file /tmp/release-notes.md
+            --generate-notes
