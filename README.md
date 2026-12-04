@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="Screenshot_1796317552.png" width="300" alt="Скриншот Annalab">
+  <img src="screenshot.jpg" width="300" alt="Скриншот Annalab">
 </p>
 
 Annalab показывает состояние сервера, контейнеры, файлы и консоль. Через
