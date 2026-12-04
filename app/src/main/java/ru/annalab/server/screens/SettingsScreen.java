@@ -299,9 +299,9 @@ public final class SettingsScreen extends BaseScreen {
     private String currentVersionName() {
         try {
             PackageInfo p = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            return p.versionName == null ? "1.3.1" : p.versionName;
+            return p.versionName == null ? "1.3.2" : p.versionName;
         } catch (Exception e) {
-            return "1.3.1";
+            return "1.3.2";
         }
     }
 
@@ -357,7 +357,7 @@ public final class SettingsScreen extends BaseScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = Ui.dp(context, 3);
         col.addView(hint, hlp);
-        TextView version = Ui.text(context, "версия 1.3.1", 12, palette.muted, false);
+        TextView version = Ui.text(context, "версия 1.3.2", 12, palette.muted, false);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         vlp.topMargin = Ui.dp(context, 8);
@@ -610,10 +610,23 @@ public final class SettingsScreen extends BaseScreen {
     private View about() {
         LinearLayout card = Ui.card(context, palette);
         int count = host.prefs().servers().size();
-        addSpaced(card, row("Версия", "1.3.1"), 0);
+        addSpaced(card, row("Версия", "1.3.2"), 0);
         addSpaced(card, row("Серверов", count + " "
                 + Format.plural(count, "сервер", "сервера", "серверов")), 8);
         addSpaced(card, row("Связь", host.repo().demo() ? "деморежим" : "напрямую"), 8);
+        View gh = row("GitHub", "NyxAiko7/annalab");
+        gh.setClickable(true);
+        gh.setFocusable(true);
+        gh.setBackground(Ui.ripple(Color.TRANSPARENT, Ui.dp(context, 8), Palette.withAlpha(palette.onSurface, 0.08f)));
+        gh.setOnClickListener(v -> {
+            try {
+                host.activity().startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://github.com/NyxAiko7/annalab")));
+            } catch (Exception e) {
+                host.toast("Не удалось открыть ссылку");
+            }
+        });
+        addSpaced(card, gh, 8);
         TextView hint = Ui.text(context,
                 "Annalab обращается только к твоим серверам. Токены не уходят никуда ещё.",
                 12, palette.muted, false);
