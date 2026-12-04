@@ -69,17 +69,8 @@ cd annalab
 sudo ./install.sh
 ```
 
-Если клонировать репозиторий не хочется, скачайте установщик отдельным файлом:
-
-```bash
-curl -fLO https://raw.githubusercontent.com/NyxAiko7/annalab/main/install.sh
-chmod +x install.sh
-sudo ./install.sh
-```
-
-В обоих случаях установщик при необходимости сам запросит sudo. Поддерживаются
-systemd, OpenRC, runit и SysV init. На Alpine сначала поставь bash:
-`apk add bash`.
+Установщик при необходимости сам запросит sudo. Поддерживаются systemd,
+OpenRC, runit и SysV init. На Alpine сначала поставь bash: `apk add bash`.
 
 Обновление, статус и удаление:
 
