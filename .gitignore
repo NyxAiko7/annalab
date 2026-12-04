@@ -1,8 +1,8 @@
 # Android build artefacts
 build/
-Annalab-debug.apk
 *.apk
 *.aab
+*.idsig
 *.keystore
 
 # Local SDK path
