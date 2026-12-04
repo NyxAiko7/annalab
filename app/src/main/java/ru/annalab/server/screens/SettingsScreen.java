@@ -299,9 +299,9 @@ public final class SettingsScreen extends BaseScreen {
     private String currentVersionName() {
         try {
             PackageInfo p = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            return p.versionName == null ? "1.2.0" : p.versionName;
+            return p.versionName == null ? "1.3.0" : p.versionName;
         } catch (Exception e) {
-            return "1.2.0";
+            return "1.3.0";
         }
     }
 
@@ -357,7 +357,7 @@ public final class SettingsScreen extends BaseScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = Ui.dp(context, 3);
         col.addView(hint, hlp);
-        TextView version = Ui.text(context, "версия 1.2.0", 12, palette.muted, false);
+        TextView version = Ui.text(context, "версия 1.3.0", 12, palette.muted, false);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         vlp.topMargin = Ui.dp(context, 8);
@@ -610,7 +610,7 @@ public final class SettingsScreen extends BaseScreen {
     private View about() {
         LinearLayout card = Ui.card(context, palette);
         int count = host.prefs().servers().size();
-        addSpaced(card, row("Версия", "1.2.0"), 0);
+        addSpaced(card, row("Версия", "1.3.0"), 0);
         addSpaced(card, row("Серверов", count + " "
                 + Format.plural(count, "сервер", "сервера", "серверов")), 8);
         addSpaced(card, row("Связь", host.repo().demo() ? "деморежим" : "напрямую"), 8);
