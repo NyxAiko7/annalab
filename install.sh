@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # install.sh — установка Annalab-агента на Linux-сервер.
 #
-#   bash <(curl -Ls https://raw.githubusercontent.com/maeneko/annalab/main/install.sh)
-#   sudo bash install.sh
-#   bash install.sh update|status|uninstall [--purge] [--yes]
+#   git clone https://github.com/NyxAiko7/annalab.git
+#   cd annalab && sudo ./install.sh
+#
+#   sudo ./install.sh update|status|uninstall [--purge] [--yes]
 #
 # Поддерживаются systemd, OpenRC, runit и SysV init.
 # Агент — обычный Python-скрипт без зависимостей; служба запускает его от root,
@@ -11,7 +12,7 @@
 set -euo pipefail
 
 VERSION="1.0"
-REPO="${ANNALAB_REPO:-maeneko/annalab}"
+REPO="${ANNALAB_REPO:-NyxAiko7/annalab}"
 BRANCH="${ANNALAB_BRANCH:-main}"
 RAW_BASE="${ANNALAB_RAW_BASE:-https://raw.githubusercontent.com/${REPO}/${BRANCH}}"
 SELF_URL="${ANNALAB_SELF_URL:-${RAW_BASE}/install.sh}"
@@ -96,8 +97,8 @@ usage() {
 Annalab agent installer ${VERSION}
 
 Установка:
+  sudo ./install.sh
   sudo bash install.sh
-  bash <(curl -Ls ${SELF_URL})
 
 Действия:
   install      установить или переустановить (по умолчанию)
@@ -141,8 +142,8 @@ fetch_url() {
 
 elevate() {
     command -v sudo >/dev/null 2>&1 || fail "Нужны права root. Запусти от root или установи sudo."
-    [[ -t 0 ]] || fail "Нужен терминал для ввода пароля sudo. Запусти:
-    sudo bash -c \"\$(curl -Ls ${SELF_URL})\""
+    [[ -t 0 ]] || fail "Нужен терминал для ввода пароля sudo. Запусти скрипт из терминала:
+    sudo ./install.sh"
 
     local self="${BASH_SOURCE[0]:-}"
     if [[ -n "$self" && -f "$self" && "$self" != /dev/fd/* && "$self" != /dev/stdin ]]; then
