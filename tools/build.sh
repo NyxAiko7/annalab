@@ -59,18 +59,34 @@ mapfile -t CLASSES < <(find "$BUILD/classes" -name '*.class')
 
 echo "• aligning and signing"
 "$ZIPALIGN" -f 4 "$BUILD/app-unsigned.apk" "$BUILD/app-aligned.apk"
-KEYSTORE="$HOME/.android/debug.keystore"
-mkdir -p "$(dirname "$KEYSTORE")"
-if [ ! -f "$KEYSTORE" ]; then
-  keytool -genkeypair -keystore "$KEYSTORE" \
-    -storepass android -alias androiddebugkey -keypass android \
-    -dname "CN=Android Debug,O=Android,C=US" \
-    -keyalg RSA -keysize 2048 -validity 10000 >/dev/null 2>&1
+if [ -n "${ANNALAB_KEYSTORE:-}" ]; then
+  KEYSTORE="$ANNALAB_KEYSTORE"
+  KS_PASS="${ANNALAB_KEYSTORE_PASS:-android}"
+  KEY_PASS="${ANNALAB_KEY_PASS:-android}"
+  KS_ALIAS="${ANNALAB_KEY_ALIAS:-androiddebugkey}"
+elif [ -f "$ROOT/tools/debug.keystore" ]; then
+  KEYSTORE="$ROOT/tools/debug.keystore"
+  KS_PASS="android"
+  KEY_PASS="android"
+  KS_ALIAS="androiddebugkey"
+else
+  KEYSTORE="$HOME/.android/debug.keystore"
+  KS_PASS="android"
+  KEY_PASS="android"
+  KS_ALIAS="androiddebugkey"
+  mkdir -p "$(dirname "$KEYSTORE")"
+  if [ ! -f "$KEYSTORE" ]; then
+    keytool -genkeypair -keystore "$KEYSTORE" \
+      -storepass android -alias androiddebugkey -keypass android \
+      -dname "CN=Android Debug,O=Android,C=US" \
+      -keyalg RSA -keysize 2048 -validity 10000 >/dev/null 2>&1
+  fi
 fi
 "$APKSIGNER" sign \
   --ks "$KEYSTORE" \
-  --ks-pass pass:android \
-  --key-pass pass:android \
+  --ks-pass pass:"$KS_PASS" \
+  --ks-key-alias "$KS_ALIAS" \
+  --key-pass pass:"$KEY_PASS" \
   --out "$ROOT/Annalab-debug.apk" \
   "$BUILD/app-aligned.apk" >/dev/null
 "$APKSIGNER" verify --print-certs "$ROOT/Annalab-debug.apk" >/dev/null
