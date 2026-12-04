@@ -57,6 +57,7 @@ public final class SettingsScreen extends BaseScreen {
     private final TextView tokenToggle;
     private TextView updateStatus;
     private Ui.UiButton updateButton;
+    private View updateProgress;
     private Switch demoSwitch;
     private boolean demo;
     private boolean testing;
@@ -123,9 +124,14 @@ public final class SettingsScreen extends BaseScreen {
         if (checkingUpdate) return;
         checkingUpdate = true;
         updateButton.setEnabled(false);
+        updateButton.animate().alpha(0.6f).setDuration(180).start();
+        updateProgress.setVisibility(View.VISIBLE);
+        updateProgress.setAlpha(0f);
+        updateProgress.animate().alpha(1f).setDuration(180).start();
         updateStatus.setVisibility(View.VISIBLE);
         updateStatus.setTextColor(palette.muted);
         updateStatus.setText("Проверяю обновление…");
+        Ui.animateIn(updateStatus);
 
         new Thread(() -> {
             HttpURLConnection conn = null;
@@ -173,8 +179,11 @@ public final class SettingsScreen extends BaseScreen {
                 host.activity().runOnUiThread(() -> {
                     checkingUpdate = false;
                     updateButton.setEnabled(true);
+                    updateButton.animate().alpha(1f).setDuration(180).start();
+                    updateProgress.animate().alpha(0f).setDuration(150).withEndAction(() -> updateProgress.setVisibility(View.GONE)).start();
                     updateStatus.setTextColor(palette.statusErrorFg);
                     updateStatus.setText("Не удалось проверить: " + (msg == null ? "ошибка сети" : msg));
+                    Ui.animateIn(updateStatus);
                 });
             } finally {
                 if (conn != null) conn.disconnect();
@@ -185,15 +194,19 @@ public final class SettingsScreen extends BaseScreen {
     private void showUpdateResult(String latest, String pageUrl, String apkUrl) {
         checkingUpdate = false;
         updateButton.setEnabled(true);
+        updateButton.animate().alpha(1f).setDuration(180).start();
+        updateProgress.animate().alpha(0f).setDuration(150).withEndAction(() -> updateProgress.setVisibility(View.GONE)).start();
         String current = currentVersionName();
         if (latest.isEmpty()) {
             updateStatus.setTextColor(palette.statusErrorFg);
             updateStatus.setText("Не удалось определить версию релиза.");
+            Ui.animateIn(updateStatus);
             return;
         }
         if (isNewerVersion(latest, current)) {
             updateStatus.setTextColor(palette.statusOkFg);
             updateStatus.setText("Доступна версия " + latest + " (у вас " + current + ")");
+            Ui.animateIn(updateStatus);
             final String fApkUrl = apkUrl;
             final String fLatest = latest;
             final String fPage = pageUrl;
@@ -203,6 +216,7 @@ public final class SettingsScreen extends BaseScreen {
         } else {
             updateStatus.setTextColor(palette.muted);
             updateStatus.setText("У вас последняя версия (" + current + ")");
+            Ui.animateIn(updateStatus);
             host.toast("Обновлений нет");
         }
     }
@@ -227,8 +241,12 @@ public final class SettingsScreen extends BaseScreen {
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Annalab-" + version + ".apk");
             final long id = dm.enqueue(req);
+            updateStatus.setVisibility(View.VISIBLE);
+            updateProgress.setVisibility(View.VISIBLE);
+            updateProgress.setAlpha(1f);
             updateStatus.setTextColor(palette.muted);
             updateStatus.setText("Скачиваю Annalab " + version + "…");
+            Ui.animateIn(updateStatus);
             host.toast("Загрузка началась");
 
             BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -246,8 +264,10 @@ public final class SettingsScreen extends BaseScreen {
                 context.registerReceiver(receiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
             }
         } catch (Exception e) {
+            updateProgress.animate().alpha(0f).setDuration(150).withEndAction(() -> updateProgress.setVisibility(View.GONE)).start();
             updateStatus.setTextColor(palette.statusErrorFg);
             updateStatus.setText("Не удалось скачать: " + e.getMessage());
+            Ui.animateIn(updateStatus);
             try {
                 host.activity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)));
             } catch (Exception ignored) {}
@@ -285,8 +305,10 @@ public final class SettingsScreen extends BaseScreen {
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             host.activity().startActivity(install);
-            updateStatus.setTextColor(palette.muted);
+            updateProgress.animate().alpha(0f).setDuration(150).withEndAction(() -> updateProgress.setVisibility(View.GONE)).start();
+            updateStatus.setTextColor(palette.statusOkFg);
             updateStatus.setText("Загрузка завершена. Подтвердите установку.");
+            Ui.animateIn(updateStatus);
         } catch (Exception e) {
             updateStatus.setTextColor(palette.statusErrorFg);
             updateStatus.setText("Скачано, но не удалось открыть установщик.");
@@ -299,9 +321,9 @@ public final class SettingsScreen extends BaseScreen {
     private String currentVersionName() {
         try {
             PackageInfo p = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            return p.versionName == null ? "1.3.2" : p.versionName;
+            return p.versionName == null ? "1.3.3" : p.versionName;
         } catch (Exception e) {
-            return "1.3.2";
+            return "1.3.3";
         }
     }
 
@@ -357,7 +379,7 @@ public final class SettingsScreen extends BaseScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = Ui.dp(context, 3);
         col.addView(hint, hlp);
-        TextView version = Ui.text(context, "версия 1.3.2", 12, palette.muted, false);
+        TextView version = Ui.text(context, "версия 1.3.3", 12, palette.muted, false);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         vlp.topMargin = Ui.dp(context, 8);
@@ -610,7 +632,7 @@ public final class SettingsScreen extends BaseScreen {
     private View about() {
         LinearLayout card = Ui.card(context, palette);
         int count = host.prefs().servers().size();
-        addSpaced(card, row("Версия", "1.3.2"), 0);
+        addSpaced(card, row("Версия", "1.3.3"), 0);
         addSpaced(card, row("Серверов", count + " "
                 + Format.plural(count, "сервер", "сервера", "серверов")), 8);
         addSpaced(card, row("Связь", host.repo().demo() ? "деморежим" : "напрямую"), 8);
@@ -635,12 +657,21 @@ public final class SettingsScreen extends BaseScreen {
         hlp.topMargin = Ui.dp(context, 12);
         card.addView(hint, hlp);
 
+        LinearLayout updateRow = Ui.row(context);
+        LinearLayout.LayoutParams urLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        urLp.topMargin = Ui.dp(context, 10);
+        updateProgress = Ui.progress(context, palette);
+        updateProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                Ui.dp(context, 18), Ui.dp(context, 18));
+        pLp.rightMargin = Ui.dp(context, 8);
+        updateRow.addView(updateProgress, pLp);
         updateStatus = Ui.text(context, "", 12, palette.muted, false);
         updateStatus.setVisibility(View.GONE);
-        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ulp.topMargin = Ui.dp(context, 10);
-        card.addView(updateStatus, ulp);
+        updateRow.addView(updateStatus, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(updateRow, urLp);
 
         updateButton = Ui.button(context, palette, "Проверить обновление", Ui.TONAL);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
