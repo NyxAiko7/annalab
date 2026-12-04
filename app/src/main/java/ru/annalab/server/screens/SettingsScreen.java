@@ -118,7 +118,7 @@ public final class SettingsScreen extends BaseScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = Ui.dp(context, 3);
         col.addView(hint, hlp);
-        TextView version = Ui.text(context, "версия 1.0.0", 12, palette.muted, false);
+        TextView version = Ui.text(context, "версия 1.1.0", 12, palette.muted, false);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         vlp.topMargin = Ui.dp(context, 8);
@@ -363,11 +363,10 @@ public final class SettingsScreen extends BaseScreen {
     private View about() {
         LinearLayout card = Ui.card(context, palette);
         int count = host.prefs().servers().size();
-        addSpaced(card, row("Версия", "1.0.0"), 0);
+        addSpaced(card, row("Версия", "1.1.0"), 0);
         addSpaced(card, row("Серверов", count + " "
                 + Format.plural(count, "сервер", "сервера", "серверов")), 8);
         addSpaced(card, row("Связь", host.repo().demo() ? "деморежим" : "напрямую"), 8);
-        addSpaced(card, row("Аватар", "из фото"), 8);
         TextView hint = Ui.text(context,
                 "Annalab обращается только к твоим серверам. Токены не уходят никуда ещё.",
                 12, palette.muted, false);
