@@ -1,7 +1,17 @@
 package ru.annalab.server.screens;
 
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
 import android.content.res.ColorStateList;
+import android.database.Cursor;
 import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.method.HideReturnsTransformationMethod;
@@ -10,10 +20,18 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.List;
 
 import ru.annalab.server.R;
@@ -37,10 +55,13 @@ public final class SettingsScreen extends BaseScreen {
     private final Ui.UiButton saveButton;
     private final TextView statusLine;
     private final TextView tokenToggle;
+    private TextView updateStatus;
+    private Ui.UiButton updateButton;
     private Switch demoSwitch;
     private boolean demo;
     private boolean testing;
     private boolean tokenVisible;
+    private boolean checkingUpdate;
 
     public SettingsScreen(Host host) {
         super(host);
@@ -98,6 +119,224 @@ public final class SettingsScreen extends BaseScreen {
         add(footer(), 18);
     }
 
+    private void checkUpdate() {
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        updateButton.setEnabled(false);
+        updateStatus.setVisibility(View.VISIBLE);
+        updateStatus.setTextColor(palette.muted);
+        updateStatus.setText("Проверяю обновление…");
+
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL("https://api.github.com/repos/NyxAiko7/annalab/releases/latest");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "Annalab/" + currentVersionName());
+                int code = conn.getResponseCode();
+                BufferedReader br = new BufferedReader(new InputStreamReader(
+                        code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+                if (code < 200 || code >= 300) {
+                    throw new RuntimeException("HTTP " + code);
+                }
+                JSONObject json = new JSONObject(sb.toString());
+                String tag = json.optString("tag_name", "");
+                String latest = tag.startsWith("v") ? tag.substring(1) : tag;
+                String page = json.optString("html_url", "https://github.com/NyxAiko7/annalab/releases/latest");
+                String apkUrl = "";
+                JSONArray assets = json.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject a = assets.optJSONObject(i);
+                        if (a == null) continue;
+                        String name = a.optString("name", "");
+                        if (name.endsWith(".apk")) {
+                            apkUrl = a.optString("browser_download_url", "");
+                            break;
+                        }
+                    }
+                }
+                final String fLatest = latest;
+                final String fPage = page;
+                final String fApkUrl = apkUrl;
+                host.activity().runOnUiThread(() -> showUpdateResult(fLatest, fPage, fApkUrl));
+            } catch (Exception e) {
+                final String msg = e.getMessage();
+                host.activity().runOnUiThread(() -> {
+                    checkingUpdate = false;
+                    updateButton.setEnabled(true);
+                    updateStatus.setTextColor(palette.statusErrorFg);
+                    updateStatus.setText("Не удалось проверить: " + (msg == null ? "ошибка сети" : msg));
+                });
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    private void showUpdateResult(String latest, String pageUrl, String apkUrl) {
+        checkingUpdate = false;
+        updateButton.setEnabled(true);
+        String current = currentVersionName();
+        if (latest.isEmpty()) {
+            updateStatus.setTextColor(palette.statusErrorFg);
+            updateStatus.setText("Не удалось определить версию релиза.");
+            return;
+        }
+        if (isNewerVersion(latest, current)) {
+            updateStatus.setTextColor(palette.statusOkFg);
+            updateStatus.setText("Доступна версия " + latest + " (у вас " + current + ")");
+            final String fApkUrl = apkUrl;
+            final String fLatest = latest;
+            final String fPage = pageUrl;
+            Dialogs.confirm(host.activity(), palette, "Доступно обновление",
+                    "Новая версия " + fLatest + " доступна на GitHub.\n\nТекущая: " + current,
+                    "Позже", "Скачать", false, () -> downloadUpdate(fApkUrl, fLatest, fPage));
+        } else {
+            updateStatus.setTextColor(palette.muted);
+            updateStatus.setText("У вас последняя версия (" + current + ")");
+            host.toast("Обновлений нет");
+        }
+    }
+
+    private void downloadUpdate(String apkUrl, String version, String pageUrl) {
+        if (apkUrl == null || apkUrl.isEmpty()) {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl));
+            host.activity().startActivity(i);
+            return;
+        }
+        try {
+            DownloadManager dm = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm == null) {
+                host.activity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)));
+                return;
+            }
+            Uri uri = Uri.parse(apkUrl);
+            DownloadManager.Request req = new DownloadManager.Request(uri);
+            req.setTitle("Annalab " + version);
+            req.setDescription("Загрузка обновления");
+            req.setMimeType("application/vnd.android.package-archive");
+            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Annalab-" + version + ".apk");
+            final long id = dm.enqueue(req);
+            updateStatus.setTextColor(palette.muted);
+            updateStatus.setText("Скачиваю Annalab " + version + "…");
+            host.toast("Загрузка началась");
+
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, Intent intent) {
+                    long doneId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                    if (doneId != id) return;
+                    try { context.unregisterReceiver(this); } catch (Exception ignored) {}
+                    installDownloadedApk(dm, id, pageUrl);
+                }
+            };
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(receiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_EXPORTED);
+            } else {
+                context.registerReceiver(receiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+            }
+        } catch (Exception e) {
+            updateStatus.setTextColor(palette.statusErrorFg);
+            updateStatus.setText("Не удалось скачать: " + e.getMessage());
+            try {
+                host.activity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)));
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void installDownloadedApk(DownloadManager dm, long id, String pageUrl) {
+        try {
+            Uri uri = dm.getUriForDownloadedFile(id);
+            if (uri == null) {
+                // fallback: query local uri
+                DownloadManager.Query q = new DownloadManager.Query();
+                q.setFilterById(id);
+                Cursor c = dm.query(q);
+                if (c != null) {
+                    try {
+                        if (c.moveToFirst()) {
+                            int col = c.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI);
+                            if (col >= 0) {
+                                String local = c.getString(col);
+                                if (local != null) uri = Uri.parse(local);
+                            }
+                        }
+                    } finally {
+                        c.close();
+                    }
+                }
+            }
+            if (uri == null) {
+                host.activity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)));
+                return;
+            }
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(uri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            host.activity().startActivity(install);
+            updateStatus.setTextColor(palette.muted);
+            updateStatus.setText("Загрузка завершена. Подтвердите установку.");
+        } catch (Exception e) {
+            updateStatus.setTextColor(palette.statusErrorFg);
+            updateStatus.setText("Скачано, но не удалось открыть установщик.");
+            try {
+                host.activity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)));
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private String currentVersionName() {
+        try {
+            PackageInfo p = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            return p.versionName == null ? "1.2.0" : p.versionName;
+        } catch (Exception e) {
+            return "1.2.0";
+        }
+    }
+
+    private boolean isNewerVersion(String latest, String current) {
+        try {
+            String[] a = latest.split("\\.");
+            String[] b = current.split("\\.");
+            int len = Math.max(a.length, b.length);
+            for (int i = 0; i < len; i++) {
+                int av = i < a.length ? parseIntSafe(a[i]) : 0;
+                int bv = i < b.length ? parseIntSafe(b[i]) : 0;
+                if (av > bv) return true;
+                if (av < bv) return false;
+            }
+            return false;
+        } catch (Exception e) {
+            return !latest.equals(current);
+        }
+    }
+
+    private int parseIntSafe(String s) {
+        try {
+            StringBuilder n = new StringBuilder();
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c >= '0' && c <= '9') n.append(c);
+                else break;
+            }
+            if (n.length() == 0) return 0;
+            return Integer.parseInt(n.toString());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     private View profile() {
         LinearLayout card = Ui.card(context, palette);
         LinearLayout row = Ui.row(context);
@@ -118,7 +357,7 @@ public final class SettingsScreen extends BaseScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = Ui.dp(context, 3);
         col.addView(hint, hlp);
-        TextView version = Ui.text(context, "версия 1.1.0", 12, palette.muted, false);
+        TextView version = Ui.text(context, "версия 1.2.0", 12, palette.muted, false);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         vlp.topMargin = Ui.dp(context, 8);
@@ -155,11 +394,13 @@ public final class SettingsScreen extends BaseScreen {
     private View serverRow(Server server) {
         boolean active = server.id.equals(host.prefs().activeServerId());
         LinearLayout row = Ui.row(context);
-        row.setBackground(Ui.ripple(active ? palette.surfaceContainer : Color.TRANSPARENT,
-                Ui.dp(context, 14), Palette.withAlpha(palette.onSurface, 0.08f)));
-        row.setPadding(Ui.dp(context, 12), Ui.dp(context, 10),
-                Ui.dp(context, 4), Ui.dp(context, 10));
-        row.setMinimumHeight(Ui.dp(context, 56));
+        int bg = active ? palette.primaryContainer : palette.surfaceContainerHigh;
+        int stroke = active ? palette.primary : palette.outlineVariant;
+        row.setBackground(Ui.rippleStroke(bg, Ui.dp(context, 14), stroke,
+                Palette.withAlpha(palette.onSurface, 0.08f)));
+        row.setPadding(Ui.dp(context, 14), Ui.dp(context, 12),
+                Ui.dp(context, 6), Ui.dp(context, 12));
+        row.setMinimumHeight(Ui.dp(context, 60));
         row.setClickable(true);
         row.setFocusable(true);
         row.setContentDescription("Сервер " + server.name);
@@ -191,6 +432,12 @@ public final class SettingsScreen extends BaseScreen {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             chipLp.leftMargin = Ui.dp(context, 8);
             row.addView(Ui.statusChip(context, palette, "Активен", "ok"), chipLp);
+        } else {
+            ImageView chevron = Ui.icon(context, R.drawable.chevron, 18, palette.muted);
+            LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
+                    Ui.dp(context, 18), Ui.dp(context, 18));
+            chLp.leftMargin = Ui.dp(context, 8);
+            row.addView(chevron, chLp);
         }
 
         FrameLayout delete = Ui.iconButton(context, palette, R.drawable.trash,
@@ -363,7 +610,7 @@ public final class SettingsScreen extends BaseScreen {
     private View about() {
         LinearLayout card = Ui.card(context, palette);
         int count = host.prefs().servers().size();
-        addSpaced(card, row("Версия", "1.1.0"), 0);
+        addSpaced(card, row("Версия", "1.2.0"), 0);
         addSpaced(card, row("Серверов", count + " "
                 + Format.plural(count, "сервер", "сервера", "серверов")), 8);
         addSpaced(card, row("Связь", host.repo().demo() ? "деморежим" : "напрямую"), 8);
@@ -374,6 +621,20 @@ public final class SettingsScreen extends BaseScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = Ui.dp(context, 12);
         card.addView(hint, hlp);
+
+        updateStatus = Ui.text(context, "", 12, palette.muted, false);
+        updateStatus.setVisibility(View.GONE);
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ulp.topMargin = Ui.dp(context, 10);
+        card.addView(updateStatus, ulp);
+
+        updateButton = Ui.button(context, palette, "Проверить обновление", Ui.TONAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = Ui.dp(context, 10);
+        updateButton.setOnClickListener(v -> checkUpdate());
+        card.addView(updateButton, blp);
         return card;
     }
 

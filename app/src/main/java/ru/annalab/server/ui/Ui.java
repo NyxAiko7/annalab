@@ -162,14 +162,14 @@ public final class Ui {
 
     public static LinearLayout card(Context context, Palette p) {
         LinearLayout card = column(context);
-        card.setBackground(roundedStroke(p.surfaceBright, dp(context, 20), p.outlineVariant));
+        card.setBackground(roundedStroke(p.surfaceBright, dp(context, 18), p.outlineVariant));
         card.setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16));
         return card;
     }
 
     public static LinearLayout cardTight(Context context, Palette p) {
         LinearLayout card = column(context);
-        card.setBackground(roundedStroke(p.surfaceBright, dp(context, 20), p.outlineVariant));
+        card.setBackground(roundedStroke(p.surfaceBright, dp(context, 18), p.outlineVariant));
         card.setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8));
         return card;
     }
@@ -506,6 +506,7 @@ public final class Ui {
                 case TONAL:
                     fill = palette.secondaryContainer;
                     fg = palette.onSecondaryContainer;
+                    stroke = palette.outlineVariant;
                     rippleColor = Palette.withAlpha(fg, 0.16f);
                     break;
                 case TEXT:
@@ -527,9 +528,9 @@ public final class Ui {
             }
             setTextColor(fg);
             if (stroke != Color.TRANSPARENT) {
-                setBackground(rippleStroke(fill, dp(c, 100), stroke, rippleColor));
+                setBackground(rippleStroke(fill, dp(c, 18), stroke, rippleColor));
             } else {
-                setBackground(ripple(fill, dp(c, 100), rippleColor));
+                setBackground(ripple(fill, dp(c, 18), rippleColor));
             }
             setAlpha(isEnabled() ? 1f : 0.38f);
         }

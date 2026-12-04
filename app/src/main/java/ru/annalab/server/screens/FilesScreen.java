@@ -220,9 +220,7 @@ public final class FilesScreen extends BaseScreen {
         slp.topMargin = Ui.dp(context, 2);
         col.addView(sub, slp);
 
-        if (entry.directory) {
-            row.addView(Ui.icon(context, R.drawable.chevron, 18, palette.muted));
-        }
+        row.addView(Ui.icon(context, R.drawable.chevron, 18, palette.muted));
         row.setOnClickListener(v -> {
             if (entry.directory) {
                 navigate(entry.path);
