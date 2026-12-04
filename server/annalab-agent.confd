@@ -1,0 +1,21 @@
+# Конфигурация Annalab agent для OpenRC.
+# Файл читается /etc/init.d/annalab-agent при каждом запуске сервиса.
+# После изменения токена или параметров: rc-service annalab-agent restart
+
+export ANNALAB_TOKEN=""
+
+# Директория, которую Files-вкладка агента может читать.
+export ANNALAB_ROOT="/home/aiko"
+
+export ANNALAB_BIND="0.0.0.0"
+export ANNALAB_PORT="8787"
+
+# 1 — включить консольные команды через POST /api/v1/command.
+export ANNALAB_ALLOW_SHELL="1"
+
+# 1 — разрешить POST /api/v1/power: выключение, перезагрузка и перезапуск SSH.
+export ANNALAB_ALLOW_POWER="1"
+
+# Если агент запущен не от root, укажи пароль sudo (иначе нужен sudo без пароля).
+# export ANNALAB_SUDO_PASSWORD=""
+

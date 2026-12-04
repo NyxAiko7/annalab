@@ -1,0 +1,25 @@
+#!/sbin/openrc-run
+# OpenRC service for the Annalab agent — HTTP bridge for the Android panel.
+# Устанавливается на домашний сервер (Alpine/OpenRC) рядом с prompanel.
+
+name="annalab-agent"
+description="Annalab agent — HTTP bridge for the Android panel"
+
+command="/usr/bin/python3"
+command_args="/usr/local/bin/annalab-agent/agent.py"
+command_background="yes"
+pidfile="/run/annalab-agent.pid"
+
+output_log="/var/log/annalab-agent.log"
+error_log="/var/log/annalab-agent.log"
+
+depend() {
+	need net
+	after firewall
+	use dns logger
+}
+
+start_pre() {
+	checkpath --directory --mode 0755 --owner root:root /var/lib/annalab
+	checkpath --file --mode 0640 --owner root:root "$output_log"
+}

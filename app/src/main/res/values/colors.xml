@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sampled from the supplied artwork: #75B2CA ground, #29518A silhouette. -->
+    <color name="splash_bg">#75B2CA</color>
+    <color name="ic_launcher_background">#75B2CA</color>
+</resources>

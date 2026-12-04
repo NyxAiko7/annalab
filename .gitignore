@@ -1,0 +1,21 @@
+# Android build artefacts
+build/
+Annalab-debug.apk
+*.apk
+*.aab
+*.keystore
+
+# Local SDK path
+local.properties
+
+# IDE
+.idea/
+*.iml
+.gradle/
+
+# LibreOffice lock files
+.~lock.*#
+
+# Python
+__pycache__/
+*.pyc
