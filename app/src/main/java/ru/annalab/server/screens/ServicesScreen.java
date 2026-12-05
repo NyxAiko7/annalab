@@ -58,7 +58,7 @@ public final class ServicesScreen extends BaseScreen {
 
     private void render() {
         clear();
-        add(header(), 0);
+        add(header(), 2);
         add(Ui.segmented(context, palette,
                 new String[]{"Все", "Работают", "Стоп"}, filter, index -> {
                     filter = index;
@@ -85,9 +85,9 @@ public final class ServicesScreen extends BaseScreen {
             return;
         }
         for (Models.Service service : visible) {
-            add(serviceCard(service), 10);
+            add(serviceCard(service), 12);
         }
-        add(footer(), 16);
+        add(footer(), 18);
     }
 
     private View header() {
@@ -103,7 +103,7 @@ public final class ServicesScreen extends BaseScreen {
                         : running == services.size() ? "ok" : "neutral"), 8);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 Ui.dp(context, 8), Ui.dp(context, 8));
-        dlp.rightMargin = Ui.dp(context, 8);
+        dlp.rightMargin = Ui.dp(context, 9);
         summary.addView(dot, dlp);
         String text;
         if (services == null) {
@@ -112,7 +112,8 @@ public final class ServicesScreen extends BaseScreen {
             text = running + " из " + services.size() + " "
                     + (running == 1 ? "работает" : "работают");
         }
-        summary.addView(Ui.text(context, text, 14, palette.muted, false));
+        TextView summaryText = Ui.text(context, text, 13, palette.muted, false);
+        summary.addView(summaryText);
         col.addView(summary);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -138,48 +139,37 @@ public final class ServicesScreen extends BaseScreen {
     private View serviceCard(Models.Service service) {
         boolean running = service.isRunning();
         LinearLayout card = Ui.card(context, palette);
-        card.setPadding(Ui.dp(context, 14), Ui.dp(context, 14),
-                Ui.dp(context, 14), Ui.dp(context, 14));
 
         LinearLayout head = Ui.row(context);
-        FrameLayout iconBox = Ui.iconBadge(context, palette, R.drawable.services,
-                running ? palette.primaryContainer : palette.surfaceContainer,
-                running ? palette.onPrimaryContainer : palette.muted, 40, 20);
-        head.addView(iconBox, new LinearLayout.LayoutParams(
-                Ui.dp(context, 40), Ui.dp(context, 40)));
+        View led = Ui.dot(context, running ? palette.statusOkDot : palette.statusNeutralDot, 8);
+        LinearLayout.LayoutParams ledLp = new LinearLayout.LayoutParams(
+                Ui.dp(context, 8), Ui.dp(context, 8));
+        ledLp.rightMargin = Ui.dp(context, 11);
+        head.addView(led, ledLp);
 
         LinearLayout col = Ui.column(context);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        clp.leftMargin = Ui.dp(context, 12);
         head.addView(col, clp);
         TextView name = Ui.text(context, service.name, 15, palette.onSurface, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(name);
-        TextView image = Ui.text(context, service.image, 11, palette.muted, false);
-        image.setTypeface(Ui.MONO);
+
+        String meta = TextUtils.isEmpty(service.ports)
+                ? service.image : "порт " + service.ports + "  ·  " + service.image;
+        TextView image = Ui.mono(context, meta, 11, palette.muted, false);
         image.setSingleLine(true);
         image.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ilp.topMargin = Ui.dp(context, 3);
         col.addView(image, ilp);
-        if (!TextUtils.isEmpty(service.ports)) {
-            TextView ports = Ui.text(context, "порт " + service.ports, 11, palette.muted, false);
-            ports.setTypeface(Ui.MONO);
-            ports.setSingleLine(true);
-            ports.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            plp.topMargin = Ui.dp(context, 2);
-            col.addView(ports, plp);
-        }
 
         String chip;
         String tone;
         if ("restarting".equals(service.status)) {
-            chip = "Перезапуск…";
+            chip = "Перезапуск";
             tone = "neutral";
         } else if (running) {
             chip = "Работает";
@@ -192,16 +182,18 @@ public final class ServicesScreen extends BaseScreen {
         card.addView(head);
 
         LinearLayout metrics = Ui.row(context);
-        metrics.setBackground(Ui.rounded(palette.surfaceContainer, Ui.dp(context, 14)));
-        metrics.setPadding(Ui.dp(context, 12), Ui.dp(context, 9),
-                Ui.dp(context, 12), Ui.dp(context, 9));
+        metrics.setBackground(Ui.rounded(palette.surfaceContainer, Ui.dp(context, 16)));
+        metrics.setPadding(Ui.dp(context, 14), Ui.dp(context, 10),
+                Ui.dp(context, 14), Ui.dp(context, 10));
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        mlp.topMargin = Ui.dp(context, 12);
+        mlp.topMargin = Ui.dp(context, 14);
         card.addView(metrics, mlp);
         metrics.addView(metric("ЦП",
                 running ? Format.oneDecimal(service.cpu) + "\u00A0%" : "—", weight()));
+        metrics.addView(metricDivider());
         metrics.addView(metric("Память", running ? Format.bytes(service.memory) : "—", weight()));
+        metrics.addView(metricDivider());
         metrics.addView(metric("Аптайм", running && !TextUtils.isEmpty(service.uptime)
                 ? service.uptime : "—", weight()));
 
@@ -209,7 +201,7 @@ public final class ServicesScreen extends BaseScreen {
         LinearLayout actions = Ui.row(context);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        alp.topMargin = Ui.dp(context, 12);
+        alp.topMargin = Ui.dp(context, 14);
         card.addView(actions, alp);
 
         if (busy) {
@@ -221,7 +213,7 @@ public final class ServicesScreen extends BaseScreen {
         }
 
         Ui.UiButton restart = Ui.button(context, palette, "Перезапустить", Ui.TONAL);
-        restart.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(context, 40), 1f));
+        restart.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(context, 44), 1f));
         restart.setEnabled(running && !busy);
         restart.setOnClickListener(v -> act(service, "restart", "Перезапускаем…"));
         actions.addView(restart);
@@ -229,7 +221,7 @@ public final class ServicesScreen extends BaseScreen {
         Ui.UiButton toggle = Ui.button(context, palette,
                 running ? "Остановить" : "Запустить", running ? Ui.DANGER : Ui.FILLED);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                0, Ui.dp(context, 40), 1f);
+                0, Ui.dp(context, 44), 1f);
         tlp.leftMargin = Ui.dp(context, 8);
         toggle.setLayoutParams(tlp);
         toggle.setEnabled(!busy);
@@ -277,15 +269,28 @@ public final class ServicesScreen extends BaseScreen {
         return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     }
 
+    private View metricDivider() {
+        View v = new View(context);
+        v.setBackgroundColor(palette.outlineVariant);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                Ui.dp(context, 1), Ui.dp(context, 28));
+        lp.leftMargin = Ui.dp(context, 8);
+        lp.rightMargin = Ui.dp(context, 8);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
     private View metric(String label, String metric, LinearLayout.LayoutParams lp) {
         LinearLayout col = Ui.column(context);
-        TextView l = Ui.text(context, label, 10, palette.muted, false);
+        TextView l = Ui.text(context, label, 11, palette.muted, false);
         col.addView(l);
         TextView value = Ui.text(context, metric, 13, palette.onSurface, true);
         Ui.tabular(value);
+        value.setSingleLine(true);
+        value.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vlp.topMargin = Ui.dp(context, 2);
+        vlp.topMargin = Ui.dp(context, 3);
         col.addView(value, vlp);
         col.setLayoutParams(lp);
         return col;

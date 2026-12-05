@@ -19,6 +19,7 @@ import ru.annalab.server.data.Models;
 import ru.annalab.server.data.Repository;
 import ru.annalab.server.ui.AvatarView;
 import ru.annalab.server.ui.Dialogs;
+import ru.annalab.server.ui.Palette;
 import ru.annalab.server.ui.RingView;
 import ru.annalab.server.ui.StatBar;
 import ru.annalab.server.ui.Ui;
@@ -69,7 +70,7 @@ public final class DashboardScreen extends BaseScreen {
 
     private void render() {
         clear();
-        add(greeting(), 0);
+        add(greeting(), 2);
         if (error != null) {
             add(Ui.notice(context, palette, error.getMessage(), error.code, false,
                     status == null ? "Повторить" : null,
@@ -77,27 +78,20 @@ public final class DashboardScreen extends BaseScreen {
         }
         if (status == null) {
             if (loading) add(Ui.loading(context, palette, "Связываемся с сервером…"), 16);
-            add(footer(), 16);
+            add(footer(), 24);
             return;
         }
-        add(hero(), 16);
-        add(section("Перейти"), 20);
-        add(shortcuts(), 8);
-        add(section("Питание"), 20);
-        add(powerCard(), 8);
-        add(section("События"), 20);
-        add(events(), 8);
-        add(footer(), 18);
-    }
-
-    private View section(String label) {
-        return Ui.sectionLabel(context, palette, label);
+        add(serverCard(), 16);
+        add(resourcesCard(), 16);
+        add(powerCard(), 16);
+        add(events(), 16);
+        add(footer(), 22);
     }
 
     private View greeting() {
         LinearLayout row = Ui.row(context);
         LinearLayout col = Ui.column(context);
-        TextView title = Ui.text(context, Format.greeting(), 26, palette.onSurface, true);
+        TextView title = Ui.display(context, Format.greeting(), 28, palette.onSurface);
         col.addView(title);
         TextView date = Ui.text(context, Format.today(), 13, palette.muted, false);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
@@ -114,26 +108,26 @@ public final class DashboardScreen extends BaseScreen {
         return row;
     }
 
-    private View hero() {
+    private View serverCard() {
         LinearLayout card = Ui.card(context, palette);
 
         LinearLayout head = Ui.row(context);
-        AvatarView avatar = new AvatarView(context, palette.primary, palette.surfaceContainer);
+        AvatarView avatar = new AvatarView(context, palette.outlineVariant,
+                palette.surfaceContainerHigh);
         avatar.setContentDescription("Аватар сервера");
         head.addView(avatar, new LinearLayout.LayoutParams(
-                Ui.dp(context, 48), Ui.dp(context, 48)));
+                Ui.dp(context, 46), Ui.dp(context, 46)));
 
         LinearLayout nameCol = Ui.column(context);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         nlp.leftMargin = Ui.dp(context, 12);
         head.addView(nameCol, nlp);
-        TextView name = Ui.text(context, status.name, 17, palette.onSurface, true);
+        TextView name = Ui.text(context, status.name, 16, palette.onSurface, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         nameCol.addView(name);
-        TextView hostView = Ui.text(context, status.host, 11, palette.muted, false);
-        hostView.setTypeface(Ui.MONO);
+        TextView hostView = Ui.mono(context, status.host, 12, palette.muted, false);
         hostView.setSingleLine(true);
         hostView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
@@ -159,91 +153,109 @@ public final class DashboardScreen extends BaseScreen {
         mainLp.topMargin = Ui.dp(context, 18);
         card.addView(main, mainLp);
 
-        LinearLayout cpuBlock = Ui.column(context);
-        cpuBlock.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout ringBox = new FrameLayout(context);
-        RingView ring = new RingView(context, palette.primary, palette.surfaceContainerHigh);
+        RingView ring = new RingView(context, palette.primary,
+                Palette.withAlpha(palette.primary, 0.16f));
         ringBox.addView(ring, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout center = Ui.column(context);
         center.setGravity(Gravity.CENTER);
-        TextView cpu = Ui.text(context, Format.percent(status.cpuUsage), 22,
-                palette.onSurface, true);
-        Ui.tabular(cpu);
+        TextView cpu = Ui.display(context, Format.percent(status.cpuUsage), 28,
+                palette.onSurface);
         cpu.setGravity(Gravity.CENTER);
         center.addView(cpu);
-        TextView cpuLabel = Ui.text(context, "ЦП", 10, palette.muted, false);
+        TextView cpuLabel = Ui.text(context, "загрузка ЦП", 11, palette.muted, false);
         cpuLabel.setGravity(Gravity.CENTER);
-        center.addView(cpuLabel);
+        LinearLayout.LayoutParams cpuLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cpuLp.topMargin = Ui.dp(context, 2);
+        center.addView(cpuLabel, cpuLp);
         ringBox.addView(center, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        cpuBlock.addView(ringBox, new LinearLayout.LayoutParams(
-                Ui.dp(context, 104), Ui.dp(context, 104)));
-        main.addView(cpuBlock, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        main.addView(ringBox, new LinearLayout.LayoutParams(
+                Ui.dp(context, 116), Ui.dp(context, 116)));
 
-        LinearLayout stats = Ui.column(context);
-        LinearLayout.LayoutParams statsLp = new LinearLayout.LayoutParams(0,
+        LinearLayout facts = Ui.column(context);
+        LinearLayout.LayoutParams factsLp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        statsLp.leftMargin = Ui.dp(context, 16);
-        main.addView(stats, statsLp);
+        factsLp.leftMargin = Ui.dp(context, 22);
+        main.addView(facts, factsLp);
 
-        LinearLayout row1 = Ui.row(context);
-        row1.addView(metricTile("Аптайм", Format.uptime(status.uptimeSeconds)), weight());
-        row1.addView(metricTile("Нагрузка", Format.load(status.load1)), weight());
-        stats.addView(row1);
+        LinearLayout factRow1 = Ui.row(context);
+        factRow1.addView(factCell("Аптайм", Format.uptime(status.uptimeSeconds)), weight());
+        factRow1.addView(factGap());
+        factRow1.addView(factCell("Нагрузка", Format.load(status.load1)), weight());
+        facts.addView(factRow1);
 
-        LinearLayout row2 = Ui.row(context);
-        LinearLayout.LayoutParams r2 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        r2.topMargin = Ui.dp(context, 8);
-        row2.addView(metricTile("Службы", status.servicesRunning + " / " + status.servicesTotal), weight());
-        row2.addView(metricTile("Обновлено", Format.ago(status.updatedAt)), weight());
-        stats.addView(row2, r2);
+        View rule = Ui.divider(context, palette);
+        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(context, 1)));
+        ruleLp.topMargin = Ui.dp(context, 11);
+        ruleLp.bottomMargin = Ui.dp(context, 11);
+        facts.addView(rule, ruleLp);
+
+        LinearLayout factRow2 = Ui.row(context);
+        factRow2.addView(factCell("Службы", status.servicesRunning + " / "
+                + status.servicesTotal), weight());
+        factRow2.addView(factGap());
+        factRow2.addView(factCell("Обновлено", Format.ago(status.updatedAt)), weight());
+        facts.addView(factRow2);
+
+        ring.setProgress((float) (status.cpuUsage / 100.0), true);
 
         if (!status.os.isEmpty()) {
-            TextView os = Ui.text(context, status.os, 11, palette.muted, false);
+            TextView os = Ui.mono(context, status.os, 11.5f, palette.muted, false);
             os.setSingleLine(true);
             os.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            olp.topMargin = Ui.dp(context, 10);
-            stats.addView(os, olp);
+            olp.topMargin = Ui.dp(context, 16);
+            card.addView(os, olp);
         }
-
-        ring.setProgress((float) (status.cpuUsage / 100.0), true);
-
-        card.addView(topSpaced(bar("Память", status.memoryUsed, status.memoryTotal), 18));
-        card.addView(topSpaced(bar("Диск", status.diskUsed, status.diskTotal), 10));
-        card.addView(topSpaced(network(), 14));
         return card;
     }
 
-    private View metricTile(String label, String value) {
+    private View factCell(String label, String value) {
         LinearLayout box = Ui.column(context);
-        box.setBackground(Ui.rounded(palette.surfaceContainerHigh, Ui.dp(context, 12)));
-        box.setPadding(Ui.dp(context, 10), Ui.dp(context, 9), Ui.dp(context, 10), Ui.dp(context, 9));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.rightMargin = Ui.dp(context, 6);
-        box.setLayoutParams(lp);
-        TextView l = Ui.text(context, label, 10, palette.muted, false);
+        TextView l = Ui.text(context, label, 12, palette.muted, false);
         box.addView(l);
-        TextView v = Ui.text(context, value, 13, palette.onSurface, true);
+        TextView v = Ui.text(context, value, 14.5f, palette.onSurface, true);
         Ui.tabular(v);
         v.setSingleLine(true);
         v.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vlp.topMargin = Ui.dp(context, 4);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vlp.topMargin = Ui.dp(context, 3);
         box.addView(v, vlp);
         return box;
     }
 
-    private View bar(String label, long used, long total) {
+    private View factGap() {
+        View v = new View(context);
+        v.setBackgroundColor(palette.outlineVariant);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                Ui.dp(context, 1), Ui.dp(context, 34));
+        lp.leftMargin = Ui.dp(context, 10);
+        lp.rightMargin = Ui.dp(context, 10);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private View resourcesCard() {
+        LinearLayout card = Ui.card(context, palette);
+        card.addView(cardTitle("Ресурсы"));
+        card.addView(topSpaced(bar("Память", status.memoryUsed, status.memoryTotal,
+                palette.primary), 16));
+        card.addView(topSpaced(bar("Диск", status.diskUsed, status.diskTotal,
+                palette.accentIcon), 14));
+        card.addView(topSpaced(network(), 16));
+        return card;
+    }
+
+    private View bar(String label, long used, long total, int color) {
         LinearLayout col = Ui.column(context);
         LinearLayout labelRow = Ui.row(context);
-        TextView l = Ui.text(context, label, 12, palette.muted, false);
+        TextView l = Ui.text(context, label, 13, palette.muted, false);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         labelRow.addView(l, llp);
@@ -251,43 +263,48 @@ public final class DashboardScreen extends BaseScreen {
         Ui.tabular(v);
         labelRow.addView(v);
         col.addView(labelRow);
-        StatBar bar = new StatBar(context, palette.primary, palette.surfaceContainerHigh);
+        float ratio = total > 0 ? (float) ((double) used / total) : 0f;
+        int fill = ratio >= 0.9f ? palette.error : color;
+        StatBar bar = new StatBar(context, fill,
+                Palette.withAlpha(palette.primary, 0.14f));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 6));
-        blp.topMargin = Ui.dp(context, 6);
+        blp.topMargin = Ui.dp(context, 8);
         col.addView(bar, blp);
-        bar.setProgress(total > 0 ? (float) ((double) used / total) : 0f, true);
+        bar.setProgress(ratio, true);
         return col;
     }
 
     private View network() {
-        LinearLayout row = Ui.row(context);
-        row.addView(networkTile(R.drawable.download, "Приём", Format.rate(status.netRx), palette.primary), weight());
+        LinearLayout box = Ui.row(context);
+        box.setBackground(Ui.rounded(palette.surfaceContainer, Ui.dp(context, 16)));
+        box.setPadding(Ui.dp(context, 14), Ui.dp(context, 12),
+                Ui.dp(context, 14), Ui.dp(context, 12));
+        box.addView(networkTile(R.drawable.download, "Приём", Format.rate(status.netRx),
+                palette.accentIcon), weight());
         View gap = new View(context);
-        row.addView(gap, new LinearLayout.LayoutParams(Ui.dp(context, 8), 1));
-        row.addView(networkTile(R.drawable.upload, "Отдача", Format.rate(status.netTx), palette.accentIcon), weight());
-        return row;
-    }
-
-    private LinearLayout.LayoutParams left(int dp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = Ui.dp(context, dp);
-        return lp;
+        gap.setBackgroundColor(palette.outlineVariant);
+        LinearLayout.LayoutParams gapLp = new LinearLayout.LayoutParams(
+                Ui.dp(context, 1), Ui.dp(context, 30));
+        gapLp.leftMargin = Ui.dp(context, 12);
+        gapLp.rightMargin = Ui.dp(context, 12);
+        box.addView(gap, gapLp);
+        box.addView(networkTile(R.drawable.upload, "Отдача", Format.rate(status.netTx),
+                palette.primary), weight());
+        return box;
     }
 
     private View networkTile(int iconRes, String label, String value, int tint) {
         LinearLayout box = Ui.row(context);
-        box.setBackground(Ui.rounded(palette.surfaceContainerHigh, Ui.dp(context, 12)));
-        box.setPadding(Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10), Ui.dp(context, 10));
-        box.addView(Ui.icon(context, iconRes, 16, tint));
+        box.addView(Ui.icon(context, iconRes, 18, tint));
         LinearLayout col = Ui.column(context);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        clp.leftMargin = Ui.dp(context, 8);
+        clp.leftMargin = Ui.dp(context, 10);
         box.addView(col, clp);
-        col.addView(Ui.text(context, label, 10, palette.muted, false));
-        TextView v = Ui.text(context, value, 13, palette.onSurface, true);
+        TextView l = Ui.text(context, label, 12, palette.muted, false);
+        col.addView(l);
+        TextView v = Ui.text(context, value, 14, palette.onSurface, true);
         Ui.tabular(v);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -296,79 +313,109 @@ public final class DashboardScreen extends BaseScreen {
         return box;
     }
 
-    private View shortcuts() {
-        LinearLayout card = Ui.card(context, palette);
-        card.setPadding(Ui.dp(context, 8), Ui.dp(context, 8),
-                Ui.dp(context, 8), Ui.dp(context, 8));
-        LinearLayout row = Ui.row(context);
-        row.addView(shortcut(R.drawable.services, "Службы", 1), weight());
-        row.addView(shortcut(R.drawable.files, "Файлы", 2), weight());
-        row.addView(shortcut(R.drawable.terminal, "Консоль", 3), weight());
-        card.addView(row);
-        return card;
-    }
-
-    private LinearLayout shortcut(int icon, String label, int tab) {
-        LinearLayout tile = Ui.actionTile(context, palette, icon, label, "neutral");
-        tile.setOnClickListener(v -> host.navigate(tab));
-        return tile;
-    }
-
     private LinearLayout.LayoutParams weight() {
         return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     }
 
     private View powerCard() {
         LinearLayout card = Ui.card(context, palette);
-        card.setPadding(Ui.dp(context, 8), Ui.dp(context, 8),
-                Ui.dp(context, 8), Ui.dp(context, 8));
-        LinearLayout row = Ui.row(context);
+        card.addView(cardTitle("Питание"));
+        TextView hint = Ui.text(context, "Каждое действие — с подтверждением", 12,
+                palette.muted, false);
+        card.addView(topSpaced(hint, 3));
+
         boolean enabled = powerBusy == null;
-        row.addView(powerTile(R.drawable.refresh, "Перезагрузить", "accent",
-                () -> confirmPower("reboot"), enabled), weight());
-        row.addView(powerTile(R.drawable.power, "Выключить", "danger",
-                () -> confirmPower("shutdown"), enabled), weight());
-        row.addView(powerTile(R.drawable.shield, "SSH", "neutral",
-                () -> confirmPower("restart-ssh"), enabled), weight());
-        card.addView(row);
+        int firstTop = 12;
+
+        View reboot = powerRow(R.drawable.refresh, "Перезагрузка",
+                "Сервер вернётся примерно через минуту", false, enabled,
+                () -> confirmPower("reboot"));
+        card.addView(topSpaced(reboot, firstTop));
+        card.addView(powerDivider());
+        View shutdown = powerRow(R.drawable.power, "Выключить",
+                "Останется недоступным, пока не включат вручную", true, enabled,
+                () -> confirmPower("shutdown"));
+        card.addView(shutdown);
+        card.addView(powerDivider());
+        View ssh = powerRow(R.drawable.shield, "Перезапустить SSH",
+                "Связь прервётся на пару секунд", false, enabled,
+                () -> confirmPower("restart-ssh"));
+        card.addView(ssh);
 
         if (powerBusy != null) {
             LinearLayout busy = Ui.row(context);
             busy.setGravity(Gravity.CENTER);
-            busy.setPadding(0, 2, 0, 8);
+            busy.setPadding(0, Ui.dp(context, 10), 0, 0);
             ProgressBar bar = Ui.progress(context, palette);
             busy.addView(bar, new LinearLayout.LayoutParams(
                     Ui.dp(context, 18), Ui.dp(context, 18)));
-            TextView label = Ui.text(context, powerLabel(powerBusy) + "…", 12,
+            TextView label = Ui.text(context, powerLabel(powerBusy) + "…", 13,
                     palette.muted, false);
-            busy.addView(label, left(8));
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp.leftMargin = Ui.dp(context, 9);
+            busy.addView(label, llp);
             card.addView(busy);
-        } else {
-            TextView hint = Ui.text(context, "Каждое действие — с подтверждением.",
-                    11, palette.muted, false);
-            hint.setGravity(Gravity.CENTER);
-            hint.setPadding(0, 2, 0, 8);
-            card.addView(hint);
         }
-
         if (powerNotice != null) {
             card.addView(topSpaced(Ui.notice(context, palette, powerNotice, null,
-                    true, null, null), 8));
+                    true, null, null), 14));
         }
         if (powerError != null) {
             card.addView(topSpaced(Ui.notice(context, palette, powerError.getMessage(),
-                    powerError.code, false, null, null), 8));
+                    powerError.code, false, null, null), 14));
         }
         return card;
     }
 
-    private LinearLayout powerTile(int icon, String label, String tone, Runnable action,
-                                   boolean enabled) {
-        LinearLayout tile = Ui.actionTile(context, palette, icon, label, tone);
-        tile.setEnabled(enabled);
-        tile.setAlpha(enabled ? 1f : 0.4f);
-        if (enabled) tile.setOnClickListener(v -> action.run());
-        return tile;
+    private View powerRow(int icon, String title, String subtitle, boolean danger,
+                          boolean enabled, Runnable action) {
+        LinearLayout row = Ui.row(context);
+        row.setBackground(Ui.ripple(android.graphics.Color.TRANSPARENT, Ui.dp(context, 16),
+                Palette.withAlpha(palette.onSurface, 0.07f)));
+        row.setPadding(Ui.dp(context, 4), Ui.dp(context, 9),
+                Ui.dp(context, 4), Ui.dp(context, 9));
+        row.setMinimumHeight(Ui.dp(context, 58));
+        row.setClickable(enabled);
+        row.setFocusable(true);
+        row.setEnabled(enabled);
+        row.setAlpha(enabled ? 1f : 0.4f);
+        row.setContentDescription(title);
+
+        int bg = danger ? palette.errorContainer : palette.secondaryContainer;
+        int fg = danger ? palette.onErrorContainer : palette.onSecondaryContainer;
+        FrameLayout badge = Ui.iconBadge(context, palette, icon, bg, fg, 42, 21);
+        row.addView(badge, new LinearLayout.LayoutParams(
+                Ui.dp(context, 42), Ui.dp(context, 42)));
+
+        LinearLayout col = Ui.column(context);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        clp.leftMargin = Ui.dp(context, 12);
+        row.addView(col, clp);
+        TextView t = Ui.text(context, title, 14, palette.onSurface, true);
+        t.setSingleLine(true);
+        col.addView(t);
+        TextView s = Ui.text(context, subtitle, 12, palette.muted, false);
+        s.setMaxLines(2);
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = Ui.dp(context, 2);
+        col.addView(s, slp);
+
+        row.addView(Ui.icon(context, R.drawable.chevron, 18, palette.muted));
+        if (enabled) row.setOnClickListener(v -> action.run());
+        return row;
+    }
+
+    private View powerDivider() {
+        View v = Ui.divider(context, palette);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(context, 1)));
+        lp.leftMargin = Ui.dp(context, 58);
+        v.setLayoutParams(lp);
+        return v;
     }
 
     private void confirmPower(String action) {
@@ -437,18 +484,22 @@ public final class DashboardScreen extends BaseScreen {
 
     private View events() {
         LinearLayout card = Ui.card(context, palette);
+        card.addView(cardTitle("События"));
         if (status.events.isEmpty()) {
-            TextView empty = Ui.text(context, "Пока тихо. Здесь появятся события сервера.",
-                    13, palette.muted, false);
-            card.addView(empty);
+            TextView empty = Ui.text(context,
+                    "Пока тихо — здесь появятся события сервера.", 13, palette.muted, false);
+            card.addView(topSpaced(empty, 12));
             return card;
         }
         List<Models.Event> events = status.events;
         int limit = Math.min(events.size(), 4);
         for (int i = 0; i < limit; i++) {
             View row = eventRow(events.get(i));
-            card.addView(topSpaced(row, i == 0 ? 0 : 10));
-            if (i < limit - 1) card.addView(topSpaced(Ui.divider(context, palette), 10));
+            card.addView(topSpaced(row, i == 0 ? 12 : 12));
+            if (i < limit - 1) {
+                View divider = Ui.divider(context, palette);
+                card.addView(topSpaced(divider, 12));
+            }
         }
         return card;
     }
@@ -459,8 +510,8 @@ public final class DashboardScreen extends BaseScreen {
         View dot = Ui.dot(context, palette.statusDot(event.tone), 8);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 Ui.dp(context, 8), Ui.dp(context, 8));
-        dlp.topMargin = Ui.dp(context, 6);
-        dlp.rightMargin = Ui.dp(context, 10);
+        dlp.topMargin = Ui.dp(context, 5);
+        dlp.rightMargin = Ui.dp(context, 11);
         row.addView(dot, dlp);
         LinearLayout col = Ui.column(context);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
@@ -479,13 +530,17 @@ public final class DashboardScreen extends BaseScreen {
             det.topMargin = Ui.dp(context, 2);
             col.addView(detail, det);
         }
-        TextView time = Ui.text(context, Format.ago(event.time), 12, palette.muted, false);
-        Ui.tabular(time);
+        TextView time = Ui.text(context, Format.ago(event.time), 11, palette.muted, false);
         LinearLayout.LayoutParams tvlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tvlp.leftMargin = Ui.dp(context, 10);
+        tvlp.topMargin = Ui.dp(context, 2);
         row.addView(time, tvlp);
         return row;
+    }
+
+    private View cardTitle(String value) {
+        return Ui.title(context, palette, value);
     }
 
     private View footer() {

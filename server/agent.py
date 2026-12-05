@@ -9,6 +9,8 @@ and one Linux home server. Standard library only.
   ANNALAB_ROOT=/home/you       directory the Files tab may see
   ANNALAB_ALLOW_SHELL=1        enable POST /api/v1/command (off by default)
   ANNALAB_ALLOW_POWER=1        enable POST /api/v1/power (off by default)
+  ANNALAB_ALLOW_UPLOAD=1       enable file uploads (on by default)
+  ANNALAB_MAX_UPLOAD_MB=2048   largest accepted upload, in MiB
   ANNALAB_SUDO_PASSWORD=...    sudo password when the agent is not root
 
 Run:
@@ -18,6 +20,7 @@ Do not expose it to the internet without a reverse proxy and TLS.
 """
 import hmac
 import json
+import mimetypes
 import os
 import platform
 import re
@@ -25,11 +28,12 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 TOKEN = os.environ.get("ANNALAB_TOKEN", "").strip()
 PORT = int(os.environ.get("ANNALAB_PORT", "8787"))
@@ -37,8 +41,14 @@ BIND = os.environ.get("ANNALAB_BIND", "0.0.0.0")
 ROOT = Path(os.environ.get("ANNALAB_ROOT", str(Path.home()))).resolve()
 ALLOW_SHELL = os.environ.get("ANNALAB_ALLOW_SHELL", "0") == "1"
 ALLOW_POWER = os.environ.get("ANNALAB_ALLOW_POWER", "0") == "1"
+ALLOW_UPLOAD = os.environ.get("ANNALAB_ALLOW_UPLOAD", "1") == "1"
+MAX_UPLOAD = max(1, int(os.environ.get("ANNALAB_MAX_UPLOAD_MB", "2048"))) * 1024 * 1024
 SUDO_PASSWORD = os.environ.get("ANNALAB_SUDO_PASSWORD", "")
 TEXT_LIMIT = 512 * 1024
+UPLOAD_CHUNK = 256 * 1024
+IMAGE_EXT = {
+    ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".avif",
+}
 BINARY_EXT = {
     ".pdf", ".zip", ".gz", ".zst", ".xz", ".7z", ".tar", ".rar",
     ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".mp4", ".mkv",
@@ -334,6 +344,8 @@ def rel_path(target):
 def file_entry(target):
     stat = target.stat()
     is_dir = target.is_dir()
+    suffix = target.suffix.lower()
+    mime = mimetypes.guess_type(target.name)[0] or ""
     return {
         "name": target.name if target != ROOT else "/",
         "path": rel_path(target),
@@ -341,13 +353,15 @@ def file_entry(target):
         "directory": is_dir,
         "size": 0 if is_dir else stat.st_size,
         "modified": int(stat.st_mtime * 1000),
-        "binary": (not is_dir) and target.suffix.lower() in BINARY_EXT,
+        "binary": (not is_dir) and suffix in BINARY_EXT,
+        "image": (not is_dir) and suffix in IMAGE_EXT,
+        "mime": "" if is_dir else mime,
     }
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "AnnalabAgent/1.0"
+    server_version = "AnnalabAgent/1.1"
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
@@ -383,6 +397,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.list_files(query.get("path", ["/"])[0])
             elif method == "GET" and path == "/api/v1/files/content":
                 self.file_content(query.get("path", ["/"])[0])
+            elif method == "GET" and path == "/api/v1/files/raw":
+                self.raw_file(query.get("path", ["/"])[0])
+            elif method == "POST" and path == "/api/v1/files/upload":
+                self.upload_file(query)
             elif method == "POST" and path == "/api/v1/command":
                 self.run_command()
             else:
@@ -508,6 +526,116 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"path": rel_path(target), "binary": False,
                         "size": size, "content": text})
 
+    def raw_file(self, raw_path):
+        target = safe_path(raw_path)
+        if not target.is_file():
+            self.send_json({"error": "not a file"}, 404)
+            return
+        try:
+            size = target.stat().st_size
+            mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(size))
+            self.send_header(
+                "Content-Disposition",
+                "inline; filename*=UTF-8''" + quote(target.name),
+            )
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            with open(target, "rb") as fh:
+                shutil.copyfileobj(fh, self.wfile, 256 * 1024)
+        except OSError as exc:
+            # Headers may already be out; the connection cannot be repaired.
+            self.log_message("raw file error: %s", exc)
+            self.close_connection = True
+
+    def upload_file(self, query):
+        # Error paths (for example "file exists") answer before the request
+        # body is read. Keeping the connection alive would make the server
+        # parse the leftover body as the next request, so always close it.
+        self.close_connection = True
+        if not ALLOW_UPLOAD:
+            self.send_json({"error": "uploads disabled"}, 403)
+            return
+        directory = safe_path(query.get("path", ["/"])[0])
+        if not directory.is_dir():
+            self.send_json({"error": "not a directory"}, 400)
+            return
+        name = (query.get("name", [""])[0] or "").strip()
+        if (not name or name in (".", "..") or "/" in name or "\\" in name
+                or "\x00" in name or len(name.encode("utf-8")) > 255):
+            self.send_json({"error": "bad file name"}, 400)
+            return
+        overwrite = query.get("overwrite", ["0"])[0] == "1"
+        target = (directory / name).resolve()
+        if target != ROOT and ROOT not in target.parents:
+            self.send_json({"error": "outside root"}, 400)
+            return
+        if target.exists():
+            if not target.is_file():
+                self.send_json({"error": "target is not a file"}, 400)
+                return
+            if not overwrite:
+                self.send_json({"error": "file exists", "exists": True}, 409)
+                return
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None:
+            self.send_json({"error": "Content-Length required"}, 411)
+            self.close_connection = True
+            return
+        try:
+            length = int(raw_length)
+        except ValueError:
+            length = -1
+        if length < 0:
+            self.send_json({"error": "bad Content-Length"}, 400)
+            self.close_connection = True
+            return
+        if length > MAX_UPLOAD:
+            self.send_json({
+                "error": f"file is larger than {MAX_UPLOAD // (1024 * 1024)} MiB",
+            }, 413)
+            self.close_connection = True
+            return
+
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                    prefix=".annalab-upload-", dir=str(directory), delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+                remaining = length
+                while remaining > 0:
+                    chunk = self.rfile.read(min(UPLOAD_CHUNK, remaining))
+                    if not chunk:
+                        raise ValueError("upload interrupted")
+                    tmp.write(chunk)
+                    remaining -= len(chunk)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp_path, target)
+            tmp_path = None
+            self.send_json({
+                "ok": True,
+                "path": rel_path(target),
+                "name": target.name,
+                "size": length,
+                "image": target.suffix.lower() in IMAGE_EXT,
+                "mime": mimetypes.guess_type(target.name)[0] or "",
+            })
+        except ValueError:
+            self.close_connection = True
+            self.send_json({"error": "upload interrupted"}, 400)
+        except OSError as exc:
+            self.send_json({"error": str(exc)}, 500)
+        finally:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+
     def run_command(self):
         command = str(self.body().get("command", "")).strip()
         if not command:
@@ -542,6 +670,8 @@ def main():
     print(f"Root: {ROOT}")
     print(f"Shell commands: {'on' if ALLOW_SHELL else 'off'}")
     print(f"Power actions: {'on' if ALLOW_POWER else 'off'}")
+    print(f"File uploads: {'on' if ALLOW_UPLOAD else 'off'} "
+          f"(max {MAX_UPLOAD // (1024 * 1024)} MiB)")
     print("Token: " + TOKEN[:4] + "…" + TOKEN[-4:])
     try:
         server.serve_forever()

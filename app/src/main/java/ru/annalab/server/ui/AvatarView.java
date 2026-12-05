@@ -12,7 +12,7 @@ import android.view.View;
 
 import ru.annalab.server.R;
 
-/** Circular crop of the supplied artwork. Used as the app's face everywhere. */
+/** Squircle crop of the supplied artwork. Used as the app's face everywhere. */
 public final class AvatarView extends View {
     private static Bitmap source;
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -28,7 +28,7 @@ public final class AvatarView extends View {
             source = BitmapFactory.decodeResource(context.getResources(), R.drawable.avatar);
         }
         borderPaint.setStyle(Paint.Style.STROKE);
-        borderPaint.setStrokeWidth(Ui.dp(context, 2));
+        borderPaint.setStrokeWidth(Ui.dp(context, 1.5f));
         borderPaint.setColor(ringColor);
         groundPaint.setStyle(Paint.Style.FILL);
         groundPaint.setColor(groundColor);
@@ -46,20 +46,22 @@ public final class AvatarView extends View {
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
         float radius = (size - borderPaint.getStrokeWidth()) / 2f;
-        canvas.drawCircle(cx, cy, radius, groundPaint);
+        float corner = size * 0.3f;
+        RectF box = new RectF(cx - radius, cy - radius, cx + radius, cy + radius);
+        canvas.drawRoundRect(box, corner, corner, groundPaint);
         if (source != null && radius > 0) {
             clip.reset();
-            clip.addCircle(cx, cy, radius, Path.Direction.CW);
+            clip.addRoundRect(box, corner, corner, Path.Direction.CW);
             canvas.save();
             canvas.clipPath(clip);
             float side = Math.min(source.getWidth(), source.getHeight());
             int left = (source.getWidth() - (int) side) / 2;
             int top = (source.getHeight() - (int) side) / 2;
             src.set(left, top, left + (int) side, top + (int) side);
-            dst.set(cx - radius, cy - radius, cx + radius, cy + radius);
+            dst.set(box);
             canvas.drawBitmap(source, src, dst, bitmapPaint);
             canvas.restore();
         }
-        canvas.drawCircle(cx, cy, radius, borderPaint);
+        canvas.drawRoundRect(box, corner, corner, borderPaint);
     }
 }

@@ -1,6 +1,10 @@
 package ru.annalab.server.screens;
 
 import android.app.Dialog;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -19,6 +23,7 @@ import ru.annalab.server.data.Repository;
 import ru.annalab.server.ui.Dialogs;
 import ru.annalab.server.ui.Palette;
 import ru.annalab.server.ui.Ui;
+import ru.annalab.server.ui.ZoomableImageView;
 import ru.annalab.server.util.Format;
 
 public final class FilesScreen extends BaseScreen {
@@ -71,7 +76,7 @@ public final class FilesScreen extends BaseScreen {
 
     private void render() {
         clear();
-        add(breadcrumb(), 0);
+        add(breadcrumb(), 2);
         if (error != null) {
             add(Ui.notice(context, palette, error.getMessage(), error.code, false,
                     "Повторить", this::refresh), 16);
@@ -87,18 +92,11 @@ public final class FilesScreen extends BaseScreen {
             return;
         }
         add(fileList(), 12);
-        add(hint(), 12);
+        add(hint(), 14);
     }
 
     private View breadcrumb() {
-        LinearLayout col = Ui.column(context);
-        col.addView(Ui.sectionLabel(context, palette, "Папка на сервере"));
-
         LinearLayout row = Ui.row(context);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = Ui.dp(context, 8);
-        col.addView(row, rlp);
 
         if (!"/".equals(path)) {
             FrameLayout up = Ui.iconButton(context, palette, R.drawable.back,
@@ -106,37 +104,52 @@ public final class FilesScreen extends BaseScreen {
             up.setOnClickListener(v -> navigate(parent(path)));
             LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
                     Ui.dp(context, 44), Ui.dp(context, 44));
+            ulp.rightMargin = Ui.dp(context, 6);
             row.addView(up, ulp);
         }
-        TextView label = Ui.text(context, path, 13, palette.onSurface, true);
-        label.setTypeface(Ui.MONO);
+
+        LinearLayout bar = Ui.row(context);
+        bar.setBackground(Ui.rippleStroke(palette.surfaceBright, Ui.dp(context, 100),
+                palette.outlineVariant, Palette.withAlpha(palette.onSurface, 0.08f)));
+        bar.setPadding(Ui.dp(context, 14), 0, Ui.dp(context, 10), 0);
+        bar.setMinimumHeight(Ui.dp(context, 44));
+        bar.setClickable(true);
+        bar.setFocusable(true);
+        bar.setContentDescription("Изменить путь");
+        bar.setOnClickListener(v -> editPath());
+        bar.addView(Ui.icon(context, R.drawable.folder, 18, palette.primary));
+        TextView label = Ui.mono(context, path, 12.5f, palette.onSurface, false);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        label.setGravity(Gravity.CENTER_VERTICAL);
-        label.setPadding(Ui.dp(context, 12), 0, Ui.dp(context, 12), 0);
-        label.setMinHeight(Ui.dp(context, 44));
-        label.setBackground(Ui.rippleStroke(palette.surfaceBright, Ui.dp(context, 14),
-                palette.outlineVariant, Palette.withAlpha(palette.onSurface, 0.10f)));
-        label.setClickable(true);
-        label.setFocusable(true);
-        label.setContentDescription("Изменить путь");
-        label.setOnClickListener(v -> editPath());
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        llp.leftMargin = Ui.dp(context, 9);
+        bar.addView(label, llp);
+        bar.addView(Ui.icon(context, R.drawable.chevron, 16, palette.muted));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0,
                 Ui.dp(context, 44), 1f);
-        llp.leftMargin = Ui.dp(context, "/".equals(path) ? 0 : 4);
-        row.addView(label, llp);
+        row.addView(bar, blp);
+
         FrameLayout refresh = Ui.iconButton(context, palette, R.drawable.refresh,
-                "Обновить", Ui.GHOST);
+                "Обновить папку", Ui.GHOST);
         refresh.setOnClickListener(v -> {
             entries = null;
             requested = false;
             refresh();
         });
-        LinearLayout.LayoutParams ref = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 Ui.dp(context, 44), Ui.dp(context, 44));
-        ref.leftMargin = Ui.dp(context, 4);
-        row.addView(refresh, ref);
-        return col;
+        rlp.leftMargin = Ui.dp(context, 8);
+        row.addView(refresh, rlp);
+
+        FrameLayout upload = Ui.iconButton(context, palette, R.drawable.upload,
+                "Загрузить файл", Ui.ACCENT);
+        upload.setOnClickListener(v -> chooseUpload());
+        LinearLayout.LayoutParams uploadLp = new LinearLayout.LayoutParams(
+                Ui.dp(context, 44), Ui.dp(context, 44));
+        uploadLp.leftMargin = Ui.dp(context, 8);
+        row.addView(upload, uploadLp);
+        return row;
     }
 
     private void editPath() {
@@ -148,7 +161,7 @@ public final class FilesScreen extends BaseScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView hint = Ui.text(context,
                 "Путь считается от корня сервера. Например: /media/storage.",
-                12, palette.muted, false);
+                12.5f, palette.muted, false);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = Ui.dp(context, 10);
@@ -170,8 +183,8 @@ public final class FilesScreen extends BaseScreen {
             if (i < entries.size() - 1) {
                 View divider = Ui.divider(context, palette);
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 1));
-                dlp.leftMargin = Ui.dp(context, 52);
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(context, 1)));
+                dlp.leftMargin = Ui.dp(context, 62);
                 dlp.rightMargin = Ui.dp(context, 12);
                 card.addView(divider, dlp);
             }
@@ -181,25 +194,25 @@ public final class FilesScreen extends BaseScreen {
 
     private View fileRow(Models.FileEntry entry) {
         LinearLayout row = Ui.row(context);
-        row.setMinimumHeight(Ui.dp(context, 56));
-        row.setPadding(Ui.dp(context, 8), Ui.dp(context, 8),
-                Ui.dp(context, 10), Ui.dp(context, 8));
+        row.setMinimumHeight(Ui.dp(context, 58));
+        row.setPadding(Ui.dp(context, 8), Ui.dp(context, 7),
+                Ui.dp(context, 8), Ui.dp(context, 7));
         row.setBackground(Ui.ripple(android.graphics.Color.TRANSPARENT,
-                Ui.dp(context, 16), Palette.withAlpha(palette.onSurface, 0.08f)));
+                Ui.dp(context, 16), Palette.withAlpha(palette.onSurface, 0.07f)));
         row.setClickable(true);
         row.setFocusable(true);
         row.setContentDescription(entry.name);
 
         FrameLayout iconBox = new FrameLayout(context);
         iconBox.setBackground(Ui.rounded(entry.directory ? palette.primaryContainer
-                : palette.surfaceContainer, Ui.dp(context, 12)));
+                : palette.surfaceContainer, Ui.dp(context, 14)));
         iconBox.addView(Ui.icon(context,
                         entry.directory ? R.drawable.folder : R.drawable.file, 20,
                         entry.directory ? palette.onPrimaryContainer : palette.muted),
                 new FrameLayout.LayoutParams(Ui.dp(context, 20), Ui.dp(context, 20),
                         Gravity.CENTER));
         row.addView(iconBox, new LinearLayout.LayoutParams(
-                Ui.dp(context, 36), Ui.dp(context, 36)));
+                Ui.dp(context, 42), Ui.dp(context, 42)));
 
         LinearLayout col = Ui.column(context);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
@@ -211,30 +224,40 @@ public final class FilesScreen extends BaseScreen {
         name.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(name);
         String meta = entry.directory ? "папка" : Format.bytes(entry.size);
-        if (!TextUtils.isEmpty(entry.modified)) meta += " · " + entry.modified;
-        TextView sub = Ui.text(context, meta, 12, palette.muted, false);
+        if (!entry.directory && entry.isImage()) meta = "фото  ·  " + meta;
+        if (!TextUtils.isEmpty(entry.modified)) meta += "  ·  " + entry.modified;
+        TextView sub = Ui.text(context, meta, 11.5f, palette.muted, false);
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = Ui.dp(context, 2);
+        slp.topMargin = Ui.dp(context, 3);
         col.addView(sub, slp);
 
-        row.addView(Ui.icon(context, R.drawable.chevron, 18, palette.muted));
-        row.setOnClickListener(v -> {
-            if (entry.directory) {
-                navigate(entry.path);
-            } else {
-                open(entry);
-            }
-        });
+        if (entry.directory) {
+            row.addView(Ui.icon(context, R.drawable.chevron, 18, palette.muted));
+            row.setOnClickListener(v -> navigate(entry.path));
+        } else {
+            FrameLayout save = Ui.iconButton(context, palette, R.drawable.download,
+                    "Скачать файл", Ui.GHOST);
+            save.setOnClickListener(v -> download(entry));
+            row.addView(save, new LinearLayout.LayoutParams(
+                    Ui.dp(context, 40), Ui.dp(context, 40)));
+            row.setOnClickListener(v -> {
+                if (entry.isImage()) {
+                    openPhoto(entry);
+                } else {
+                    open(entry);
+                }
+            });
+        }
         return row;
     }
 
     private void open(Models.FileEntry entry) {
         if (opening) return;
         if (entry.binary) {
-            host.toast("Двоичный файл. Открою только текст.");
+            host.toast("Двоичный файл. Нажми ↓, чтобы скачать.");
             return;
         }
         opening = true;
@@ -260,11 +283,161 @@ public final class FilesScreen extends BaseScreen {
         });
     }
 
-    private View hint() {
-        TextView hint = Ui.text(context,
-                "Annalab открывает текстовые файлы. Двоичные остаются на сервере.",
+    private void openPhoto(Models.FileEntry entry) {
+        if (opening) return;
+        opening = true;
+        host.toast("Загружаем фото…");
+        host.repo().photo(entry.path, new Repository.Callback<Bitmap>() {
+            @Override
+            public void ok(Bitmap value) {
+                opening = false;
+                showPhoto(entry, value);
+            }
+
+            @Override
+            public void error(ApiClient.ApiException e) {
+                opening = false;
+                Dialogs.error(host.activity(), palette, "Не удалось открыть фото",
+                        new Dialogs.ApiError(e.getMessage(), e.code));
+            }
+        });
+    }
+
+    private void showPhoto(Models.FileEntry entry, Bitmap bitmap) {
+        LinearLayout body = Ui.column(context);
+        TextView pathView = Ui.mono(context, entry.path, 11, palette.muted, false);
+        pathView.setSingleLine(true);
+        pathView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        body.addView(pathView);
+        ZoomableImageView image = new ZoomableImageView(context);
+        image.setContentDescription(entry.name);
+        image.setImageBitmap(bitmap);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (int) (context.getResources().getDisplayMetrics().heightPixels * 0.52f));
+        ilp.topMargin = Ui.dp(context, 10);
+        body.addView(image, ilp);
+        TextView hint = Ui.text(context, "Двумя пальцами — масштаб, двойной тап — приблизить.",
                 12, palette.muted, false);
-        return hint;
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.topMargin = Ui.dp(context, 8);
+        body.addView(hint, hlp);
+        Dialogs.show(host.activity(), palette, entry.name, body,
+                "Закрыть", "Скачать", false, () -> download(entry));
+    }
+
+    private void download(Models.FileEntry entry) {
+        host.createFile(entry.name, uri -> {
+            if (uri == null) return;
+            final Dialogs.Progress progress = Dialogs.progress(host.activity(), palette,
+                    "Скачивание", entry.name);
+            host.repo().downloadFile(entry.path, context.getContentResolver(), uri,
+                    progress::setProgress,
+                    new Repository.Callback<Long>() {
+                        @Override
+                        public void ok(Long value) {
+                            progress.dismiss();
+                            host.toast("Сохранено · " + Format.bytes(value == null ? 0 : value));
+                        }
+
+                        @Override
+                        public void error(ApiClient.ApiException e) {
+                            progress.dismiss();
+                            Dialogs.error(host.activity(), palette,
+                                    "Не удалось скачать файл",
+                                    new Dialogs.ApiError(e.getMessage(), e.code));
+                        }
+                    });
+        });
+    }
+
+    private void chooseUpload() {
+        host.pickFile(uri -> {
+            if (uri == null) return;
+            PickedFile picked = inspect(uri);
+            startUpload(uri, picked, false);
+        });
+    }
+
+    private void startUpload(final Uri uri, final PickedFile picked, final boolean overwrite) {
+        final Dialogs.Progress progress = Dialogs.progress(host.activity(), palette,
+                "Загрузка", picked.name);
+        host.repo().uploadFile(path, picked.name, context.getContentResolver(), uri,
+                picked.size, overwrite, progress::setProgress,
+                new Repository.Callback<String>() {
+                    @Override
+                    public void ok(String value) {
+                        progress.dismiss();
+                        host.toast("Загружено: " + picked.name);
+                        entries = null;
+                        requested = false;
+                        refresh();
+                    }
+
+                    @Override
+                    public void error(ApiClient.ApiException e) {
+                        progress.dismiss();
+                        if ("HTTP-409".equals(e.code)) {
+                            Dialogs.confirm(host.activity(), palette,
+                                    "Файл уже существует",
+                                    "«" + picked.name + "» уже есть в этой папке. Заменить его?",
+                                    "Отмена", "Заменить", true,
+                                    () -> startUpload(uri, picked, true));
+                            return;
+                        }
+                        Dialogs.error(host.activity(), palette, "Не удалось загрузить файл",
+                                new Dialogs.ApiError(e.getMessage(), e.code));
+                    }
+                });
+    }
+
+    private PickedFile inspect(Uri uri) {
+        PickedFile picked = new PickedFile();
+        picked.name = "file";
+        picked.size = -1;
+        Cursor cursor = null;
+        try {
+            cursor = context.getContentResolver().query(uri,
+                    new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE},
+                    null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (nameColumn >= 0) {
+                    String value = cursor.getString(nameColumn);
+                    if (!TextUtils.isEmpty(value)) picked.name = value;
+                }
+                int sizeColumn = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) {
+                    picked.size = cursor.getLong(sizeColumn);
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        picked.name = safeRemoteName(picked.name);
+        return picked;
+    }
+
+    private static String safeRemoteName(String raw) {
+        String value = raw == null ? "" : raw;
+        int slash = Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\'));
+        if (slash >= 0) value = value.substring(slash + 1);
+        value = value.replaceAll("\\p{Cntrl}", "").trim();
+        return value.isEmpty() ? "file" : value;
+    }
+
+    private static final class PickedFile {
+        String name;
+        long size;
+    }
+
+    private View hint() {
+        return Ui.text(context,
+                "Текст открывается для чтения, фото — в просмотрщике. "
+                        + "Стрелка ↓ сохраняет файл, кнопка ↑ загружает новый.",
+                12.5f, palette.muted, false);
     }
 
     @Override

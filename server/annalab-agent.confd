@@ -16,6 +16,12 @@ export ANNALAB_ALLOW_SHELL="1"
 # 1 — разрешить POST /api/v1/power: выключение, перезагрузка и перезапуск SSH.
 export ANNALAB_ALLOW_POWER="1"
 
+# 1 — разрешить POST /api/v1/files/upload.
+export ANNALAB_ALLOW_UPLOAD="1"
+
+# Максимальный размер загружаемого файла в МиБ.
+export ANNALAB_MAX_UPLOAD_MB="2048"
+
 # Если агент запущен не от root, укажи пароль sudo (иначе нужен sudo без пароля).
 # export ANNALAB_SUDO_PASSWORD=""
 

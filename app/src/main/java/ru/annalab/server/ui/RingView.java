@@ -8,7 +8,7 @@ import android.graphics.RectF;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 
-/** The CPU ring. One value, one colour, a round cap. */
+/** Soft gauge ring: one hairline track and a rounded signal arc. */
 public final class RingView extends View {
     private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint arc = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -30,8 +30,8 @@ public final class RingView extends View {
     }
 
     public void setColors(int color, int trackColor) {
-        arc.setColor(color);
         track.setColor(trackColor);
+        arc.setColor(color);
         invalidate();
     }
 
@@ -59,15 +59,16 @@ public final class RingView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float pad = arc.getStrokeWidth() / 2f + Ui.dp(getContext(), 1);
-        float size = Math.min(getWidth(), getHeight());
+        float stroke = arc.getStrokeWidth();
+        float radius = Math.min(getWidth(), getHeight()) / 2f - stroke / 2f
+                - Ui.dp(getContext(), 1);
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
-        float radius = size / 2f - pad;
         oval.set(cx - radius, cy - radius, cx + radius, cy + radius);
         canvas.drawCircle(cx, cy, radius, track);
-        if (shown > 0.001f) {
+        if (shown > 0.002f) {
             canvas.drawArc(oval, -90f, 360f * shown, false, arc);
         }
+        progress = shown;
     }
 }

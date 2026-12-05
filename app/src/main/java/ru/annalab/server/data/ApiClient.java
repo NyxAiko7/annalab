@@ -29,7 +29,12 @@ import javax.net.ssl.SSLException;
  * status, services, files, command. The app never shells out locally.
  */
 public final class ApiClient {
+    public interface Progress {
+        void onProgress(long done, long total);
+    }
+
     private static final int TIMEOUT = 10_000;
+    private static final int TRANSFER_TIMEOUT = 30_000;
     private final String base;
     private final String token;
 
@@ -119,6 +124,7 @@ public final class ApiClient {
                 f.directory = o.optBoolean("directory", "dir".equalsIgnoreCase(type)
                         || "directory".equalsIgnoreCase(type) || "folder".equalsIgnoreCase(type));
                 f.binary = o.optBoolean("binary", false);
+                f.image = o.optBoolean("image", false);
                 f.size = lng(o, "size", 0);
                 Object modified = o.opt("modified");
                 if (modified instanceof Number) {
@@ -155,6 +161,180 @@ public final class ApiClient {
             out.size = r.body.length();
         }
         return out;
+    }
+
+    /**
+     * Streams a remote file into {@code out}. The caller owns the stream.
+     * {@code maxBytes} is a safety limit for in-memory previews; pass 0 for no limit.
+     */
+    public long downloadFile(String path, OutputStream out, long maxBytes, Progress progress)
+            throws ApiException {
+        if (TextUtils.isEmpty(base)) throw new ApiException("Сервер не настроен.", "CFG-01");
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(base + "/api/v1/files/raw?path=" + encode(path));
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(TIMEOUT);
+            connection.setReadTimeout(TRANSFER_TIMEOUT);
+            connection.setRequestProperty("Accept", "*/*");
+            connection.setRequestProperty("User-Agent", "Annalab/1.0 (Android)");
+            if (!token.isEmpty()) {
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+            }
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw httpError(connection, code);
+            }
+            long total = connection.getContentLengthLong();
+            if (maxBytes > 0 && total > maxBytes) {
+                throw new ApiException("Файл слишком большой для просмотра.", "FILE-02");
+            }
+            InputStream input = connection.getInputStream();
+            byte[] buffer = new byte[128 * 1024];
+            long done = 0;
+            long lastReport = 0;
+            int n;
+            while ((n = input.read(buffer)) > 0) {
+                if (maxBytes > 0 && done + n > maxBytes) {
+                    throw new ApiException("Файл слишком большой для просмотра.", "FILE-02");
+                }
+                try {
+                    out.write(buffer, 0, n);
+                } catch (IOException e) {
+                    throw new ApiException("Не удалось сохранить файл на телефоне.", "FILE-01");
+                }
+                done += n;
+                long now = System.currentTimeMillis();
+                if (progress != null && (now - lastReport >= 150 || (total > 0 && done >= total))) {
+                    lastReport = now;
+                    progress.onProgress(done, total);
+                }
+            }
+            out.flush();
+            if (progress != null) progress.onProgress(done, total > 0 ? total : done);
+            return done;
+        } catch (SocketTimeoutException e) {
+            throw new ApiException("Сервер не ответил за 10 секунд.", "NET-02");
+        } catch (UnknownHostException e) {
+            throw new ApiException("Сервер не найден. Проверь адрес.", "NET-03");
+        } catch (SSLException e) {
+            throw new ApiException("Не удалось установить защищённое соединение.", "NET-04");
+        } catch (MalformedURLException e) {
+            throw new ApiException("Адрес выглядит неполным.", "CFG-02");
+        } catch (IOException e) {
+            throw new ApiException("Связь с сервером прервалась.", "NET-01");
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    /**
+     * Uploads a stream with a known size. Returns the path reported by the agent.
+     */
+    public String uploadFile(String directory, String name, InputStream in, long size,
+                             boolean overwrite, Progress progress) throws ApiException {
+        if (TextUtils.isEmpty(base)) throw new ApiException("Сервер не настроен.", "CFG-01");
+        if (size < 0) throw new ApiException("Не удалось определить размер файла.", "FILE-03");
+        HttpURLConnection connection = null;
+        try {
+            String query = "/api/v1/files/upload?path=" + encode(directory)
+                    + "&name=" + encode(name) + (overwrite ? "&overwrite=1" : "");
+            URL url = new URL(base + query);
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(TIMEOUT);
+            connection.setReadTimeout(TRANSFER_TIMEOUT);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Content-Type", "application/octet-stream");
+            connection.setRequestProperty("Connection", "close");
+            connection.setRequestProperty("User-Agent", "Annalab/1.0 (Android)");
+            if (!token.isEmpty()) {
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+            }
+            connection.setFixedLengthStreamingMode(size);
+            OutputStream out = connection.getOutputStream();
+            byte[] buffer = new byte[128 * 1024];
+            long done = 0;
+            long lastReport = 0;
+            int n;
+            while ((n = in.read(buffer)) > 0) {
+                out.write(buffer, 0, n);
+                done += n;
+                long now = System.currentTimeMillis();
+                if (progress != null && (now - lastReport >= 150 || done >= size)) {
+                    lastReport = now;
+                    progress.onProgress(done, size);
+                }
+            }
+            out.flush();
+            out.close();
+            if (done != size) {
+                throw new ApiException("Файл изменился во время загрузки.", "FILE-03");
+            }
+            if (progress != null) progress.onProgress(size, size);
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw httpError(connection, code);
+            }
+            Response r = new Response();
+            r.contentType = connection.getContentType();
+            r.body = read(connection.getInputStream());
+            try {
+                JSONObject o = new JSONObject(r.body);
+                return str(o, "path", join(directory, name));
+            } catch (JSONException e) {
+                return join(directory, name);
+            }
+        } catch (SocketTimeoutException e) {
+            throw new ApiException("Сервер не ответил вовремя.", "NET-02");
+        } catch (UnknownHostException e) {
+            throw new ApiException("Сервер не найден. Проверь адрес.", "NET-03");
+        } catch (SSLException e) {
+            throw new ApiException("Не удалось установить защищённое соединение.", "NET-04");
+        } catch (MalformedURLException e) {
+            throw new ApiException("Адрес выглядит неполным.", "CFG-02");
+        } catch (IOException e) {
+            throw new ApiException("Связь с сервером прервалась.", "NET-01");
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private static ApiException httpError(HttpURLConnection connection, int code) {
+        String message = "";
+        try {
+            InputStream stream = connection.getErrorStream();
+            if (stream != null) {
+                String body = read(stream);
+                try {
+                    message = new JSONObject(body).optString("error", "");
+                } catch (JSONException ignored) {
+                    message = body.trim();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        if (code == 409) {
+            return new ApiException("Файл уже существует на сервере.", "HTTP-409");
+        }
+        if (code == 413) {
+            return new ApiException(
+                    message.isEmpty() ? "Файл больше лимита агента." : message, "HTTP-413");
+        }
+        if (code == 411) {
+            return new ApiException("Агент не получил размер файла.", "HTTP-411");
+        }
+        if (code == 403) {
+            return new ApiException(
+                    message.isEmpty() ? "Сервер запретил это действие." : message, "HTTP-403");
+        }
+        if (code == 400) {
+            return new ApiException(
+                    message.isEmpty() ? "Сервер отклонил запрос." : message, "HTTP-400");
+        }
+        return ApiException.http(code);
     }
 
     public Models.CommandResult command(String command) throws ApiException {
@@ -484,6 +664,12 @@ public final class ApiClient {
             }
             if (code == 404) {
                 return new ApiException("Агент не нашёл этот адрес.", "HTTP-404");
+            }
+            if (code == 409) {
+                return new ApiException("Файл уже существует на сервере.", "HTTP-409");
+            }
+            if (code == 413) {
+                return new ApiException("Файл больше лимита агента.", "HTTP-413");
             }
             if (code >= 500) {
                 return new ApiException("Сервер не смог выполнить запрос.", "HTTP-" + code);

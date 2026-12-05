@@ -26,6 +26,8 @@ public final class Prefs {
     private static final String KEY_SERVERS = "servers";
     private static final String KEY_ACTIVE = "active_server";
     private static final String KEY_MIGRATED = "servers_migrated";
+    private static final String KEY_NOTIFICATIONS = "notifications";
+    private static final String KEY_ALERT_STATE = "alert_state_";
 
     public static final String THEME_SYSTEM = "system";
     public static final String THEME_LIGHT = "light";
@@ -217,6 +219,24 @@ public final class Prefs {
 
     public void setOnboarded(boolean value) {
         sp.edit().putBoolean(KEY_ONBOARDED, value).apply();
+    }
+
+    public boolean notificationsEnabled() {
+        return sp.getBoolean(KEY_NOTIFICATIONS, false);
+    }
+
+    public void setNotificationsEnabled(boolean value) {
+        sp.edit().putBoolean(KEY_NOTIFICATIONS, value).apply();
+    }
+
+    public String alertState(String serverId) {
+        if (serverId == null || serverId.isEmpty()) return "";
+        return sp.getString(KEY_ALERT_STATE + serverId, "");
+    }
+
+    public void setAlertState(String serverId, String json) {
+        if (serverId == null || serverId.isEmpty()) return;
+        sp.edit().putString(KEY_ALERT_STATE + serverId, json == null ? "" : json).apply();
     }
 
     public String theme() {

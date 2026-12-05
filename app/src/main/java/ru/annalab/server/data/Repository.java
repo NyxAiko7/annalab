@@ -1,9 +1,20 @@
 package ru.annalab.server.data;
 
+import android.content.ContentResolver;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -20,13 +31,21 @@ public final class Repository {
     private static Repository instance;
     private static final ExecutorService IO = Executors.newFixedThreadPool(3);
 
+    public interface Progress {
+        void onProgress(long done, long total);
+    }
+
+    private static final long PHOTO_LIMIT = 64L * 1024 * 1024;
+
+    private final Context app;
     private final Prefs prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
     private ApiClient api;
     private Models.ServerStatus lastStatus;
 
     private Repository(Context context) {
-        prefs = new Prefs(context);
+        app = context.getApplicationContext();
+        prefs = new Prefs(app);
         configure();
     }
 
@@ -191,6 +210,163 @@ public final class Repository {
                 main.post(() -> cb.error(ApiException.data()));
             }
         });
+    }
+
+    public void downloadFile(String path, ContentResolver resolver, Uri target,
+                             Progress progress, Callback<Long> cb) {
+        final ApiClient client = api;
+        IO.execute(() -> {
+            boolean saved = false;
+            try {
+                long size;
+                if (demo()) {
+                    Models.FileContent content = DemoData.get().content(path);
+                    if (content.binary) {
+                        throw new ApiException("Двоичные файлы в деморежиме не скачиваются.",
+                                "DEMO-01");
+                    }
+                    byte[] bytes = content.content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    try (OutputStream out = openOutput(resolver, target)) {
+                        out.write(bytes);
+                    }
+                    size = bytes.length;
+                } else {
+                    try (OutputStream out = openOutput(resolver, target)) {
+                        size = client.downloadFile(path, out, 0,
+                                (done, total) -> progress(progress, done, total));
+                    }
+                }
+                saved = true;
+                final long fSize = size;
+                main.post(() -> cb.ok(fSize));
+            } catch (ApiException e) {
+                main.post(() -> cb.error(e));
+            } catch (Exception e) {
+                main.post(() -> cb.error(new ApiException(
+                        "Не удалось сохранить файл на телефоне.", "FILE-01")));
+            } finally {
+                if (!saved) {
+                    try {
+                        resolver.delete(target, null, null);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        });
+    }
+
+    public void uploadFile(String directory, String name, ContentResolver resolver, Uri source,
+                           long size, boolean overwrite, Progress progress,
+                           Callback<String> cb) {
+        if (demo()) {
+            main.post(() -> cb.error(new ApiException(
+                    "В деморежиме загрузка недоступна.", "DEMO-01")));
+            return;
+        }
+        final ApiClient client = api;
+        IO.execute(() -> {
+            File temp = null;
+            try {
+                InputStream in = resolver.openInputStream(source);
+                if (in == null) {
+                    throw new ApiException("Не удалось открыть выбранный файл.", "FILE-03");
+                }
+                long length = size;
+                if (length < 0) {
+                    temp = File.createTempFile("annalab-upload-", ".tmp", app.getCacheDir());
+                    try (InputStream copyIn = in;
+                         OutputStream copyOut = new FileOutputStream(temp)) {
+                        byte[] buffer = new byte[128 * 1024];
+                        long done = 0;
+                        int n;
+                        while ((n = copyIn.read(buffer)) > 0) {
+                            copyOut.write(buffer, 0, n);
+                            done += n;
+                            progress(progress, done, 0);
+                        }
+                    }
+                    in = new FileInputStream(temp);
+                    length = temp.length();
+                }
+                try (InputStream upload = in) {
+                    String remote = client.uploadFile(directory, name, upload, length, overwrite,
+                            (done, total) -> progress(progress, done, total));
+                    main.post(() -> cb.ok(remote));
+                }
+            } catch (ApiException e) {
+                main.post(() -> cb.error(e));
+            } catch (Exception e) {
+                main.post(() -> cb.error(new ApiException(
+                        "Не удалось прочитать выбранный файл.", "FILE-03")));
+            } finally {
+                if (temp != null) {
+                    //noinspection ResultOfMethodCallIgnored
+                    temp.delete();
+                }
+            }
+        });
+    }
+
+    public void photo(String path, Callback<Bitmap> cb) {
+        if (demo()) {
+            main.post(() -> cb.error(new ApiException(
+                    "Просмотр фото доступен с агентом.", "DEMO-01")));
+            return;
+        }
+        final ApiClient client = api;
+        IO.execute(() -> {
+            try {
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                client.downloadFile(path, buffer, PHOTO_LIMIT, null);
+                Bitmap bitmap = decode(buffer.toByteArray());
+                main.post(() -> cb.ok(bitmap));
+            } catch (ApiException e) {
+                main.post(() -> cb.error(e));
+            } catch (Exception e) {
+                main.post(() -> cb.error(ApiException.data()));
+            }
+        });
+    }
+
+    private void progress(Progress progress, long done, long total) {
+        if (progress == null) return;
+        main.post(() -> progress.onProgress(done, total));
+    }
+
+    private static OutputStream openOutput(ContentResolver resolver, Uri target) throws IOException {
+        OutputStream out = resolver.openOutputStream(target, "wt");
+        if (out == null) out = resolver.openOutputStream(target, "w");
+        if (out == null) throw new IOException("openOutputStream returned null");
+        return out;
+    }
+
+    private Bitmap decode(byte[] bytes) throws ApiException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new ApiException("Не удалось прочитать изображение.", "FILE-02");
+        }
+        int max = Math.max(1024, Math.min(2048,
+                Math.max(app.getResources().getDisplayMetrics().widthPixels,
+                        app.getResources().getDisplayMetrics().heightPixels)));
+        int sample = 1;
+        int largest = Math.max(bounds.outWidth, bounds.outHeight);
+        while (largest / sample > max) {
+            sample *= 2;
+        }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = sample;
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        try {
+            Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+            if (bitmap == null) {
+                throw new ApiException("Не удалось прочитать изображение.", "FILE-02");
+            }
+            return bitmap;
+        } catch (OutOfMemoryError e) {
+            throw new ApiException("Фото слишком большое для телефона.", "FILE-02");
+        }
     }
 
     public void command(String command, Callback<Models.CommandResult> cb) {

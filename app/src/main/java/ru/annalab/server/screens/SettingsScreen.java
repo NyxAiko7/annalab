@@ -1,11 +1,13 @@
 package ru.annalab.server.screens;
 
+import android.Manifest;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -20,7 +22,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -37,6 +38,8 @@ import java.util.List;
 import ru.annalab.server.R;
 import ru.annalab.server.data.ApiClient;
 import ru.annalab.server.data.Models;
+import ru.annalab.server.data.NotificationScheduler;
+import ru.annalab.server.data.Notify;
 import ru.annalab.server.data.Prefs;
 import ru.annalab.server.data.Repository;
 import ru.annalab.server.data.Server;
@@ -59,6 +62,7 @@ public final class SettingsScreen extends BaseScreen {
     private Ui.UiButton updateButton;
     private View updateProgress;
     private Switch demoSwitch;
+    private Switch notificationsSwitch;
     private boolean demo;
     private boolean testing;
     private boolean tokenVisible;
@@ -87,7 +91,7 @@ public final class SettingsScreen extends BaseScreen {
         tokenToggle.setOnClickListener(v -> toggleToken());
         testButton = Ui.button(context, palette, "Проверить", Ui.TONAL);
         saveButton = Ui.button(context, palette, "Сохранить", Ui.FILLED);
-        statusLine = Ui.text(context, statusText(), 12, palette.muted, false);
+        statusLine = Ui.mono(context, statusText(), 10.5f, palette.muted, false);
         address.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -108,16 +112,24 @@ public final class SettingsScreen extends BaseScreen {
 
     private void build() {
         clear();
-        add(profile(), 0);
-        add(Ui.sectionLabel(context, palette, "Серверы"), 22);
-        add(serversCard(), 8);
-        add(Ui.sectionLabel(context, palette, "Подключение"), 22);
-        add(connection(), 8);
-        add(Ui.sectionLabel(context, palette, "Оформление"), 22);
-        add(appearance(), 8);
-        add(Ui.sectionLabel(context, palette, "О приложении"), 22);
-        add(about(), 8);
-        add(footer(), 18);
+        add(profile(), 2);
+        add(serversCard(), 16);
+        add(connection(), 16);
+        add(appearance(), 16);
+        add(notifications(), 16);
+        add(about(), 16);
+        add(footer(), 20);
+    }
+
+    private void cardHeader(LinearLayout card, String title, String hint) {
+        card.addView(Ui.title(context, palette, title));
+        if (!TextUtils.isEmpty(hint)) {
+            TextView h = Ui.text(context, hint, 12.5f, palette.muted, false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Ui.dp(context, 3);
+            card.addView(h, lp);
+        }
     }
 
     private void checkUpdate() {
@@ -321,9 +333,9 @@ public final class SettingsScreen extends BaseScreen {
     private String currentVersionName() {
         try {
             PackageInfo p = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            return p.versionName == null ? "1.3.3" : p.versionName;
+            return p.versionName == null ? "1.4.0" : p.versionName;
         } catch (Exception e) {
-            return "1.3.3";
+            return "1.4.0";
         }
     }
 
@@ -362,66 +374,72 @@ public final class SettingsScreen extends BaseScreen {
     private View profile() {
         LinearLayout card = Ui.card(context, palette);
         LinearLayout row = Ui.row(context);
-        AvatarView avatar = new AvatarView(context, palette.primary, palette.surfaceContainer);
+        AvatarView avatar = new AvatarView(context, palette.outlineVariant,
+                palette.surfaceContainerHigh);
         avatar.setContentDescription("Аватар приложения");
         row.addView(avatar, new LinearLayout.LayoutParams(
-                Ui.dp(context, 64), Ui.dp(context, 64)));
+                Ui.dp(context, 60), Ui.dp(context, 60)));
         LinearLayout col = Ui.column(context);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         clp.leftMargin = Ui.dp(context, 14);
         row.addView(col, clp);
-        TextView name = Ui.text(context, "Annalab", 20, palette.onSurface, true);
+        TextView name = Ui.display(context, "Annalab", 24, palette.onSurface);
         col.addView(name);
-        TextView hint = Ui.text(context, "Пульт для сервера", 12,
-                palette.muted, false);
+        TextView hint = Ui.text(context, "Пульт для сервера", 13, palette.muted, false);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = Ui.dp(context, 3);
         col.addView(hint, hlp);
-        TextView version = Ui.text(context, "версия 1.3.3", 12, palette.muted, false);
+        TextView version = Ui.mono(context, "версия " + currentVersionName(), 11,
+                palette.muted, false);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vlp.topMargin = Ui.dp(context, 8);
+        vlp.topMargin = Ui.dp(context, 7);
         col.addView(version, vlp);
         Server active = host.prefs().activeServer();
         boolean configured = active != null;
         String tone = demo ? "neutral" : configured ? "ok" : "neutral";
         String chip = demo ? "Демо" : configured ? "Настроен" : "Не настроен";
-        row.addView(Ui.statusChip(context, palette, chip, tone));
+        LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chipLp.leftMargin = Ui.dp(context, 8);
+        row.addView(Ui.statusChip(context, palette, chip, tone), chipLp);
         card.addView(row);
         return card;
     }
 
     private View serversCard() {
         LinearLayout card = Ui.card(context, palette);
+        cardHeader(card, "Серверы", "Активный сервер получает запросы");
         List<Server> servers = host.prefs().servers();
         if (servers.isEmpty()) {
-            card.addView(Ui.text(context, "Пока нет серверов. Добавь первый.",
-                    13, palette.muted, false));
+            TextView empty = Ui.text(context, "Пока нет серверов. Добавь первый.",
+                    13, palette.muted, false);
+            addSpaced(card, empty, 14);
         } else {
             for (int i = 0; i < servers.size(); i++) {
-                addSpaced(card, serverRow(servers.get(i)), i == 0 ? 0 : 6);
+                addSpaced(card, serverRow(servers.get(i)), i == 0 ? 14 : 8);
             }
             TextView hint = Ui.hint(context, palette,
                     "Нажми на сервер, чтобы сделать его активным.");
-            addSpaced(card, hint, 10);
+            addSpaced(card, hint, 12);
         }
         Ui.UiButton add = Ui.button(context, palette, "Добавить сервер", Ui.TONAL);
         add.setOnClickListener(v -> showServerForm());
-        addSpaced(card, add, 12);
+        addSpaced(card, add, 14);
         return card;
     }
 
     private View serverRow(Server server) {
         boolean active = server.id.equals(host.prefs().activeServerId());
         LinearLayout row = Ui.row(context);
-        int bg = active ? palette.primaryContainer : palette.surfaceContainerHigh;
+        int bg = active ? palette.primaryContainer : palette.surfaceContainer;
         int stroke = active ? palette.primary : palette.outlineVariant;
-        row.setBackground(Ui.rippleStroke(bg, Ui.dp(context, 14), stroke,
+        row.setBackground(Ui.rippleStroke(bg, Ui.dp(context, 16), stroke,
                 Palette.withAlpha(palette.onSurface, 0.08f)));
-        row.setPadding(Ui.dp(context, 14), Ui.dp(context, 12),
-                Ui.dp(context, 6), Ui.dp(context, 12));
+        row.setPadding(Ui.dp(context, 14), Ui.dp(context, 11),
+                Ui.dp(context, 4), Ui.dp(context, 11));
         row.setMinimumHeight(Ui.dp(context, 60));
         row.setClickable(true);
         row.setFocusable(true);
@@ -433,15 +451,24 @@ public final class SettingsScreen extends BaseScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(col, clp);
 
+        LinearLayout titleRow = Ui.row(context);
         TextView title = Ui.text(context, server.name, 14, palette.onSurface, true);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        col.addView(title);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        titleRow.addView(title, tlp);
+        if (active) {
+            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            chipLp.leftMargin = Ui.dp(context, 8);
+            titleRow.addView(Ui.statusChip(context, palette, "Активен", "ok"), chipLp);
+        }
+        col.addView(titleRow);
 
-        TextView detail = Ui.text(context,
+        TextView detail = Ui.mono(context,
                 server.demo ? "деморежим · без агента" : server.url,
                 11, palette.muted, false);
-        detail.setTypeface(Ui.MONO);
         detail.setSingleLine(true);
         detail.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
@@ -449,23 +476,13 @@ public final class SettingsScreen extends BaseScreen {
         dlp.topMargin = Ui.dp(context, 3);
         col.addView(detail, dlp);
 
-        if (active) {
-            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            chipLp.leftMargin = Ui.dp(context, 8);
-            row.addView(Ui.statusChip(context, palette, "Активен", "ok"), chipLp);
-        } else {
-            ImageView chevron = Ui.icon(context, R.drawable.chevron, 18, palette.muted);
-            LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
-                    Ui.dp(context, 18), Ui.dp(context, 18));
-            chLp.leftMargin = Ui.dp(context, 8);
-            row.addView(chevron, chLp);
-        }
-
         FrameLayout delete = Ui.iconButton(context, palette, R.drawable.trash,
                 "Удалить сервер", Ui.GHOST);
         delete.setOnClickListener(v -> confirmDeleteServer(server));
-        row.addView(delete);
+        LinearLayout.LayoutParams deleteLp = new LinearLayout.LayoutParams(
+                Ui.dp(context, 44), Ui.dp(context, 44));
+        deleteLp.leftMargin = Ui.dp(context, 8);
+        row.addView(delete, deleteLp);
         return row;
     }
 
@@ -493,19 +510,15 @@ public final class SettingsScreen extends BaseScreen {
 
     private View connection() {
         LinearLayout card = Ui.card(context, palette);
-        TextView hint = Ui.hint(context, palette,
+        cardHeader(card, "Подключение",
                 "Название, адрес агента и токен активного сервера. "
                         + "Всё хранится только на телефоне.");
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.topMargin = Ui.dp(context, 4);
-        card.addView(hint, hlp);
 
-        addSpaced(card, field("Название", name), 14);
+        addSpaced(card, field("Название", name), 16);
         addSpaced(card, field("Адрес", address), 14);
 
         LinearLayout tokenLabel = Ui.row(context);
-        TextView tl = Ui.text(context, "Токен", 12, palette.muted, false);
+        TextView tl = Ui.overline(context, palette, "Токен");
         LinearLayout.LayoutParams tllp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tokenLabel.addView(tl, tllp);
@@ -552,11 +565,11 @@ public final class SettingsScreen extends BaseScreen {
 
     private View field(String label, View control) {
         LinearLayout f = Ui.column(context);
-        TextView l = Ui.text(context, label, 12, palette.muted, false);
+        TextView l = Ui.overline(context, palette, label);
         f.addView(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(context, 6);
+        lp.topMargin = Ui.dp(context, 7);
         f.addView(control, lp);
         return f;
     }
@@ -602,17 +615,16 @@ public final class SettingsScreen extends BaseScreen {
         sw.setShowText(false);
         sw.setThumbTintList(new ColorStateList(
                 new int[][]{{android.R.attr.state_checked}, {}},
-                new int[]{palette.primary, palette.outline}));
+                new int[]{palette.primary, palette.muted}));
         sw.setTrackTintList(new ColorStateList(
                 new int[][]{{android.R.attr.state_checked}, {}},
                 new int[]{Palette.withAlpha(palette.primary, 0.55f),
-                        palette.surfaceContainerHigh}));
+                        Palette.withAlpha(palette.outline, 0.45f)}));
     }
 
     private View appearance() {
         LinearLayout card = Ui.card(context, palette);
-        TextView hint = Ui.hint(context, palette, "Тема приложения");
-        card.addView(hint);
+        cardHeader(card, "Оформление", "Тема приложения");
         String theme = host.prefs().theme();
         int selected = Prefs.THEME_LIGHT.equals(theme) ? 1
                 : Prefs.THEME_DARK.equals(theme) ? 2 : 0;
@@ -624,22 +636,88 @@ public final class SettingsScreen extends BaseScreen {
                 });
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = Ui.dp(context, 12);
+        slp.topMargin = Ui.dp(context, 10);
         card.addView(seg, slp);
         return card;
     }
 
+    private View notifications() {
+        LinearLayout card = Ui.card(context, palette);
+        cardHeader(card, "Уведомления",
+                "Проверяю все серверы каждые 15 минут: недоступность, остановленные "
+                        + "службы, заполнение диска и памяти. Деморежим пропускается.");
+
+        LinearLayout row = Ui.row(context);
+        row.setMinimumHeight(Ui.dp(context, 44));
+        LinearLayout col = Ui.column(context);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(col, clp);
+        col.addView(Ui.text(context, "Уведомления", 14, palette.onSurface, true));
+        TextView hint = Ui.text(context, "События приходят, даже когда приложение закрыто",
+                12, palette.muted, false);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.topMargin = Ui.dp(context, 2);
+        col.addView(hint, hlp);
+
+        notificationsSwitch = new Switch(context);
+        styleSwitch(notificationsSwitch);
+        notificationsSwitch.setChecked(host.prefs().notificationsEnabled());
+        notificationsSwitch.setOnCheckedChangeListener((buttonView, checked) -> {
+            host.prefs().setNotificationsEnabled(checked);
+            NotificationScheduler.sync(context);
+            if (checked) {
+                NotificationScheduler.checkSoon(context);
+                requestNotificationPermission();
+                host.toast("Уведомления включены");
+            } else {
+                host.toast("Уведомления выключены");
+            }
+        });
+        row.addView(notificationsSwitch);
+        addSpaced(card, row, 16);
+
+        Ui.UiButton test = Ui.button(context, palette, "Тестовое уведомление", Ui.TONAL);
+        test.setOnClickListener(v -> {
+            if (!Notify.allowed(context)) {
+                requestNotificationPermission();
+                host.toast("Разреши уведомления в системе");
+                return;
+            }
+            Notify.show(context, "annalab-test", 7302, "Annalab",
+                    "Уведомления работают. События сервера появятся здесь.");
+            host.toast("Уведомление отправлено");
+        });
+        addSpaced(card, test, 12);
+        return card;
+    }
+
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) return;
+        host.activity().requestPermissions(
+                new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7305);
+    }
+
     private View about() {
         LinearLayout card = Ui.card(context, palette);
+        cardHeader(card, "О приложении", "Версия, связь и обновления");
         int count = host.prefs().servers().size();
-        addSpaced(card, row("Версия", "1.3.3"), 0);
+        addSpaced(card, row("Версия", currentVersionName()), 16);
+        aboutDivider(card);
         addSpaced(card, row("Серверов", count + " "
-                + Format.plural(count, "сервер", "сервера", "серверов")), 8);
-        addSpaced(card, row("Связь", host.repo().demo() ? "деморежим" : "напрямую"), 8);
+                + Format.plural(count, "сервер", "сервера", "серверов")), 9);
+        aboutDivider(card);
+        addSpaced(card, row("Связь", host.repo().demo() ? "деморежим" : "напрямую"), 9);
+        aboutDivider(card);
         View gh = row("GitHub", "NyxAiko7/annalab");
         gh.setClickable(true);
         gh.setFocusable(true);
-        gh.setBackground(Ui.ripple(Color.TRANSPARENT, Ui.dp(context, 8), Palette.withAlpha(palette.onSurface, 0.08f)));
+        gh.setPadding(Ui.dp(context, 6), 0, Ui.dp(context, 6), 0);
+        gh.setBackground(Ui.ripple(Color.TRANSPARENT, Ui.dp(context, 8),
+                Palette.withAlpha(palette.onSurface, 0.08f)));
         gh.setOnClickListener(v -> {
             try {
                 host.activity().startActivity(new Intent(Intent.ACTION_VIEW,
@@ -648,10 +726,10 @@ public final class SettingsScreen extends BaseScreen {
                 host.toast("Не удалось открыть ссылку");
             }
         });
-        addSpaced(card, gh, 8);
+        addSpaced(card, gh, 6);
         TextView hint = Ui.text(context,
                 "Annalab обращается только к твоим серверам. Токены не уходят никуда ещё.",
-                12, palette.muted, false);
+                11, palette.muted, false);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = Ui.dp(context, 12);
@@ -660,14 +738,14 @@ public final class SettingsScreen extends BaseScreen {
         LinearLayout updateRow = Ui.row(context);
         LinearLayout.LayoutParams urLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        urLp.topMargin = Ui.dp(context, 10);
+        urLp.topMargin = Ui.dp(context, 12);
         updateProgress = Ui.progress(context, palette);
         updateProgress.setVisibility(View.GONE);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
-                Ui.dp(context, 18), Ui.dp(context, 18));
+                Ui.dp(context, 16), Ui.dp(context, 16));
         pLp.rightMargin = Ui.dp(context, 8);
         updateRow.addView(updateProgress, pLp);
-        updateStatus = Ui.text(context, "", 12, palette.muted, false);
+        updateStatus = Ui.mono(context, "", 10.5f, palette.muted, false);
         updateStatus.setVisibility(View.GONE);
         updateRow.addView(updateStatus, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -682,13 +760,22 @@ public final class SettingsScreen extends BaseScreen {
         return card;
     }
 
+    private void aboutDivider(LinearLayout card) {
+        View divider = Ui.divider(context, palette);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 1));
+        lp.topMargin = Ui.dp(context, 8);
+        card.addView(divider, lp);
+    }
+
     private View row(String label, String value) {
         LinearLayout row = Ui.row(context);
-        TextView l = Ui.text(context, label, 13, palette.muted, false);
+        row.setMinimumHeight(Ui.dp(context, 32));
+        TextView l = Ui.text(context, label, 12.5f, palette.muted, false);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(l, llp);
-        TextView v = Ui.text(context, value, 13, palette.onSurface, true);
+        TextView v = Ui.mono(context, value, 11, palette.onSurface, true);
         row.addView(v);
         return row;
     }

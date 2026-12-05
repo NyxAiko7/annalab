@@ -1,6 +1,7 @@
 package ru.annalab.server.screens;
 
 import android.app.Activity;
+import android.net.Uri;
 import android.view.View;
 
 import java.util.List;
@@ -11,6 +12,10 @@ import ru.annalab.server.data.Repository;
 import ru.annalab.server.ui.Palette;
 
 public interface Host {
+    interface FilePick {
+        void onFile(Uri uri);
+    }
+
     Palette palette();
 
     Repository repo();
@@ -24,6 +29,10 @@ public interface Host {
     void navigate(int index);
 
     void openSettings();
+
+    void pickFile(FilePick callback);
+
+    void createFile(String suggestedName, FilePick callback);
 
     void onServerChanged();
 

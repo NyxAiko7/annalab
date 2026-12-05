@@ -54,13 +54,16 @@ POST /api/v1/services/{id}/action   {"action":"start|stop|restart"}
 ```http
 GET /api/v1/files?path=/
 GET /api/v1/files/content?path=/README.md
+GET /api/v1/files/raw?path=/photo.jpg
+POST /api/v1/files/upload?path=/tmp&name=photo.jpg&overwrite=1
 ```
 
 Файл в списке:
 
 ```json
 { "name": "README.md", "path": "/README.md", "type": "file",
-  "size": 2140, "modified": 1796326862000, "binary": false }
+  "size": 2140, "modified": 1796326862000, "binary": false,
+  "image": false, "mime": "text/markdown" }
 ```
 
 Файл целиком:
@@ -68,6 +71,32 @@ GET /api/v1/files/content?path=/README.md
 ```json
 { "path": "/README.md", "binary": false, "size": 2140, "content": "# Annalab..." }
 ```
+
+`GET /api/v1/files/raw` отдаёт исходные байты без JSON-обёртки:
+`Content-Type` определяется по расширению, `Content-Length` — по размеру
+файла, `Content-Disposition` содержит имя. Подходит для скачивания на телефон
+и для предпросмотра фотографий.
+
+`POST /api/v1/files/upload` принимает тело запроса как есть
+(`application/octet-stream`). Обязателен `Content-Length`; имя передаётся в `name`,
+без слэшей. `path` — существующая директория внутри `ANNALAB_ROOT`. Если файл
+уже есть, без `overwrite=1` агент отвечает `409`:
+
+```json
+{ "error": "file exists", "exists": true }
+```
+
+Запись идёт во временный файл рядом с целевым и затем атомарно заменяет его.
+Успешный ответ:
+
+```json
+{ "ok": true, "path": "/tmp/photo.jpg", "name": "photo.jpg",
+  "size": 2412345, "image": true, "mime": "image/jpeg" }
+```
+
+Загрузки включены по умолчанию; `ANNALAB_ALLOW_UPLOAD=0` выключает их (`403`),
+`ANNALAB_MAX_UPLOAD_MB` задаёт предел размера (`413`, по умолчанию 2048 МиБ).
+Ошибки разбора пути или имени — `400`, отсутствие `Content-Length` — `411`.
 
 ## Команда
 
@@ -102,8 +131,10 @@ systemd, runit или SysV) и возвращает результат сраз�
 | `NET-02` | таймаут |
 | `NET-03` | адрес не найден |
 | `NET-04` | ошибка TLS |
-| `HTTP-401/403` | неверный или недостаточный токен |
+| `HTTP-401/403` | неверный или недостаточный токен, действие запрещено |
 | `HTTP-404` | путь не найден |
+| `HTTP-409` | файл уже существует (загрузка без `overwrite=1`) |
+| `HTTP-411/413` | нет `Content-Length` / файл больше лимита |
 | `HTTP-5xx` | ошибка агента |
 | `DATA-01` | ответ не по контракту |
 | `CFG-01/02` | ошибка настроек |

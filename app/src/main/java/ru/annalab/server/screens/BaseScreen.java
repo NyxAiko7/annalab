@@ -29,8 +29,8 @@ abstract class BaseScreen implements Screen {
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
         content = Ui.column(context);
-        content.setPadding(Ui.dp(context, 16), Ui.dp(context, 8),
-                Ui.dp(context, 16), Ui.dp(context, 92));
+        content.setPadding(Ui.dp(context, 16), Ui.dp(context, 6),
+                Ui.dp(context, 16), Ui.dp(context, 16));
         scroll.addView(content, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new FrameLayout.LayoutParams(

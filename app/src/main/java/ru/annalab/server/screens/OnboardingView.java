@@ -1,10 +1,6 @@
 package ru.annalab.server.screens;
 
-import android.graphics.Typeface;
 import android.text.InputType;
-import android.text.TextUtils;
-import android.text.method.HideReturnsTransformationMethod;
-import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -51,39 +47,42 @@ public final class OnboardingView {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout content = Ui.column(context);
-        content.setPadding(Ui.dp(context, 24), Ui.dp(context, 44),
+        content.setPadding(Ui.dp(context, 24), Ui.dp(context, 48),
                 Ui.dp(context, 24), Ui.dp(context, 40));
         content.setGravity(Gravity.CENTER_HORIZONTAL);
         scroll.addView(content, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        AvatarView avatar = new AvatarView(context, palette.primary, palette.surfaceContainer);
+        AvatarView avatar = new AvatarView(context, palette.outlineVariant,
+                palette.surfaceContainerHigh);
         avatar.setContentDescription("Аватар приложения");
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                Ui.dp(context, 96), Ui.dp(context, 96));
+                Ui.dp(context, 88), Ui.dp(context, 88));
         alp.gravity = Gravity.CENTER_HORIZONTAL;
         content.addView(avatar, alp);
 
         TextView overline = Ui.text(context, "ANNALAB", 11, palette.muted, true);
-        overline.setLetterSpacing(0.14f);
+        overline.setAllCaps(true);
+        overline.setLetterSpacing(0.16f);
         overline.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         olp.topMargin = Ui.dp(context, 18);
         content.addView(overline, olp);
 
-        TextView title = Ui.text(context, "Подключимся к дому", 26,
-                palette.onSurface, true);
+        TextView title = Ui.display(context, "Подключимся к дому", 28,
+                palette.onSurface);
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = Ui.dp(context, 5);
+        tlp.topMargin = Ui.dp(context, 6);
         content.addView(title, tlp);
 
         TextView subtitle = Ui.text(context,
                 "Annalab покажет, что происходит на сервере, и даст управлять службами.",
                 14, palette.muted, false);
         subtitle.setGravity(Gravity.CENTER);
+        subtitle.setLineSpacing(Ui.dp(context, 3), 1f);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.topMargin = Ui.dp(context, 8);
@@ -94,20 +93,27 @@ public final class OnboardingView {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.topMargin = Ui.dp(context, 26);
         content.addView(card, clp);
+        card.addView(Ui.title(context, palette, "Подключение"));
+        TextView cardHint = Ui.text(context, "Адрес агента и токен доступа", 12.5f,
+                palette.muted, false);
+        LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chlp.topMargin = Ui.dp(context, 3);
+        chlp.bottomMargin = Ui.dp(context, 16);
+        card.addView(cardHint, chlp);
 
         address = Ui.input(context, palette, "http://192.168.1.10:8787", true);
         address.setText(host.prefs().url());
-        card.addView(field("Адрес сервера", address));
+        card.addView(Ui.field(context, palette, "Адрес сервера", address));
 
         LinearLayout tokenLabel = Ui.row(context);
-        TextView tl = Ui.text(context, "Токен доступа", 12, palette.muted, false);
+        TextView tl = Ui.overline(context, palette, "Токен доступа");
         LinearLayout.LayoutParams tllp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tokenLabel.addView(tl, tllp);
-        tokenToggle = Ui.text(context, "Показать", 12, palette.primary, true);
-        tokenToggle.setPadding(Ui.dp(context, 8), Ui.dp(context, 4),
-                Ui.dp(context, 8), Ui.dp(context, 4));
-        tokenToggle.setMinHeight(Ui.dp(context, 44));
+        tokenToggle = Ui.text(context, "Показать", 13, palette.primary, true);
+        tokenToggle.setPadding(Ui.dp(context, 8), 0, Ui.dp(context, 2), 0);
+        tokenToggle.setMinHeight(Ui.dp(context, 40));
         tokenToggle.setGravity(Gravity.CENTER);
         tokenToggle.setClickable(true);
         tokenToggle.setFocusable(true);
@@ -115,13 +121,13 @@ public final class OnboardingView {
         tokenLabel.addView(tokenToggle);
         LinearLayout.LayoutParams tklp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tklp.topMargin = Ui.dp(context, 14);
+        tklp.topMargin = Ui.dp(context, 16);
         card.addView(tokenLabel, tklp);
 
         token = Ui.input(context, palette, "Токен из настроек агента", true);
         token.setText(host.prefs().token());
         token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        token.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        token.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ilp.topMargin = Ui.dp(context, 6);
@@ -132,7 +138,7 @@ public final class OnboardingView {
                 12, palette.muted, false);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.topMargin = Ui.dp(context, 12);
+        hlp.topMargin = Ui.dp(context, 10);
         card.addView(hint, hlp);
 
         messages = Ui.column(context);
@@ -148,7 +154,7 @@ public final class OnboardingView {
         connect.setOnClickListener(v -> connect());
         LinearLayout.LayoutParams conlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        conlp.topMargin = Ui.dp(context, 16);
+        conlp.topMargin = Ui.dp(context, 18);
         card.addView(connect, conlp);
 
         saveAnyway = Ui.button(context, palette, "Сохранить без проверки", Ui.TEXT);
@@ -156,29 +162,28 @@ public final class OnboardingView {
         saveAnyway.setOnClickListener(v -> saveAnyway());
         LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 44));
-        swlp.topMargin = Ui.dp(context, 4);
+        swlp.topMargin = Ui.dp(context, 2);
         card.addView(saveAnyway, swlp);
 
-        Ui.UiButton demo = Ui.button(context, palette, "Посмотреть демо", Ui.TEXT);
+        Ui.UiButton demo = Ui.button(context, palette, "Посмотреть демо", Ui.TONAL);
         demo.setOnClickListener(v -> {
             host.repo().addServer("Деморежим", "", "", true);
             host.onConnected();
         });
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(context, 44));
-        dlp.topMargin = Ui.dp(context, 8);
+        dlp.topMargin = Ui.dp(context, 12);
         content.addView(demo, dlp);
 
         TextView example = Ui.text(context, "Например, http://192.168.1.10:8787",
                 12, palette.muted, false);
-        example.setTypeface(Ui.MONO);
         example.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        elp.topMargin = Ui.dp(context, 18);
+        elp.topMargin = Ui.dp(context, 20);
         content.addView(example, elp);
 
-        TextView secure = Ui.text(context, "Токен хранится только на телефоне.",
+        TextView secure = Ui.text(context, "Токен хранится только на телефоне",
                 11, palette.muted, false);
         secure.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams slp2 = new LinearLayout.LayoutParams(
@@ -187,22 +192,11 @@ public final class OnboardingView {
         content.addView(secure, slp2);
     }
 
-    private View field(String label, View control) {
-        LinearLayout f = Ui.column(context);
-        TextView l = Ui.text(context, label, 12, palette.muted, false);
-        f.addView(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(context, 6);
-        f.addView(control, lp);
-        return f;
-    }
-
     private void toggleToken() {
         tokenVisible = !tokenVisible;
         token.setTransformationMethod(tokenVisible
-                ? HideReturnsTransformationMethod.getInstance()
-                : PasswordTransformationMethod.getInstance());
+                ? android.text.method.HideReturnsTransformationMethod.getInstance()
+                : android.text.method.PasswordTransformationMethod.getInstance());
         token.setSelection(token.getText().length());
         tokenToggle.setText(tokenVisible ? "Скрыть" : "Показать");
     }

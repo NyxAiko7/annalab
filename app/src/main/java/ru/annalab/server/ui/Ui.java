@@ -9,6 +9,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.text.InputType;
@@ -34,6 +36,10 @@ import java.util.List;
 
 import ru.annalab.server.R;
 
+/**
+ * Material-3 expressive pieces: pills, 24dp cards, tonal grounds, one sans family,
+ * mono only for values you would copy.
+ */
 public final class Ui {
     public static final int FILLED = 0;
     public static final int TONAL = 1;
@@ -47,9 +53,33 @@ public final class Ui {
 
     public static final Typeface REGULAR = Typeface.create("sans-serif", Typeface.NORMAL);
     public static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-    public static final Typeface MONO = Typeface.MONOSPACE;
+    public static final Typeface DISPLAY = MEDIUM;
+
+    /** Copyable values only. Loaded from res/font in {@link #initFonts(Context)}. */
+    public static Typeface MONO = Typeface.MONOSPACE;
+    public static Typeface MONO_MEDIUM = Typeface.MONOSPACE;
+    public static Typeface MONO_BOLD = Typeface.MONOSPACE;
+
+    private static boolean fontsReady;
+    private static float density = 1f;
 
     private Ui() {
+    }
+
+    /** Call once before building any screen. Falls back to the platform mono face. */
+    public static void initFonts(Context context) {
+        if (fontsReady) return;
+        fontsReady = true;
+        density = context.getResources().getDisplayMetrics().density;
+        try {
+            MONO = context.getResources().getFont(R.font.jetbrains_mono_regular);
+            MONO_MEDIUM = context.getResources().getFont(R.font.jetbrains_mono_medium);
+            MONO_BOLD = context.getResources().getFont(R.font.jetbrains_mono_bold);
+        } catch (Exception ignored) {
+            MONO = Typeface.MONOSPACE;
+            MONO_MEDIUM = Typeface.MONOSPACE;
+            MONO_BOLD = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
+        }
     }
 
     public static int dp(Context context, float value) {
@@ -86,12 +116,35 @@ public final class Ui {
         return v;
     }
 
+    /** Monospace for values you would copy: addresses, paths, codes. */
+    public static TextView mono(Context context, CharSequence value, float sizeSp, int color,
+                                boolean medium) {
+        TextView v = text(context, value, sizeSp, color, false);
+        v.setTypeface(medium ? MONO_MEDIUM : MONO);
+        v.setFontFeatureSettings("tnum");
+        return v;
+    }
+
+    /** Large reading in the one sans family; tabular numerals. */
+    public static TextView display(Context context, CharSequence value, float sizeSp, int color) {
+        TextView v = text(context, value, sizeSp, color, true);
+        v.setFontFeatureSettings("tnum");
+        return v;
+    }
+
+    public static TextView overline(Context context, Palette p, CharSequence value) {
+        TextView v = text(context, value, 12, p.muted, false);
+        v.setLetterSpacing(0.02f);
+        v.setSingleLine(true);
+        return v;
+    }
+
     public static TextView title(Context context, Palette p, CharSequence value) {
         return text(context, value, 16, p.onSurface, true);
     }
 
     public static TextView hint(Context context, Palette p, CharSequence value) {
-        return text(context, value, 12, p.muted, false);
+        return text(context, value, 12.5f, p.muted, false);
     }
 
     public static TextView caption(Context context, Palette p, CharSequence value) {
@@ -134,43 +187,60 @@ public final class Ui {
         return v;
     }
 
-    public static GradientDrawable rounded(int color, float radiusDp) {
+    public static GradientDrawable rounded(int color, float radiusPx) {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.RECTANGLE);
         g.setColor(color);
-        g.setCornerRadius(radiusDp);
+        g.setCornerRadius(radiusPx);
         return g;
     }
 
-    public static GradientDrawable roundedStroke(int color, float radiusDp, int strokeColor) {
-        GradientDrawable g = rounded(color, radiusDp);
-        g.setStroke(1, strokeColor);
+    public static GradientDrawable roundedStroke(int color, float radiusPx, int strokeColor) {
+        GradientDrawable g = rounded(color, radiusPx);
+        g.setStroke(oneDp(), strokeColor);
         return g;
     }
 
-    public static Drawable ripple(int fill, float radiusDp, int rippleColor) {
-        GradientDrawable content = rounded(fill, radiusDp);
-        GradientDrawable mask = rounded(0xFFFFFFFF, radiusDp);
+    /** One device pixel per dp, whatever the density. */
+    private static int oneDp() {
+        return Math.max(1, Math.round(density));
+    }
+
+    private static GradientDrawable panel(Palette p, float radiusPx) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setColor(p.surfaceBright);
+        g.setCornerRadius(radiusPx);
+        g.setStroke(oneDp(), p.outlineVariant);
+        return g;
+    }
+
+    public static Drawable ripple(int fill, float radiusPx, int rippleColor) {
+        GradientDrawable content = rounded(fill, radiusPx);
+        GradientDrawable mask = rounded(0xFFFFFFFF, radiusPx);
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask);
     }
 
-    public static Drawable rippleStroke(int fill, float radiusDp, int strokeColor, int rippleColor) {
-        GradientDrawable content = roundedStroke(fill, radiusDp, strokeColor);
-        GradientDrawable mask = rounded(0xFFFFFFFF, radiusDp);
+    public static Drawable rippleStroke(int fill, float radiusPx, int strokeColor, int rippleColor) {
+        GradientDrawable content = roundedStroke(fill, radiusPx, strokeColor);
+        GradientDrawable mask = rounded(0xFFFFFFFF, radiusPx);
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask);
     }
 
+    /** A 24dp card: tone, a hairline, no shadow. */
     public static LinearLayout card(Context context, Palette p) {
         LinearLayout card = column(context);
-        card.setBackground(roundedStroke(p.surfaceBright, dp(context, 18), p.outlineVariant));
-        card.setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16));
+        card.setBackground(panel(p, dp(context, 24)));
+        card.setPadding(dp(context, 20), dp(context, 20),
+                dp(context, 20), dp(context, 18));
         return card;
     }
 
     public static LinearLayout cardTight(Context context, Palette p) {
         LinearLayout card = column(context);
-        card.setBackground(roundedStroke(p.surfaceBright, dp(context, 18), p.outlineVariant));
-        card.setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8));
+        card.setBackground(panel(p, dp(context, 24)));
+        card.setPadding(dp(context, 6), dp(context, 6),
+                dp(context, 6), dp(context, 6));
         return card;
     }
 
@@ -184,13 +254,13 @@ public final class Ui {
         return v;
     }
 
+    /** 44dp round target. */
     public static FrameLayout iconButton(Context context, Palette p, int res, String label,
                                          int tone) {
         FrameLayout box = new FrameLayout(context);
         int bg;
         int fg;
         int ripple;
-        int radius = dp(context, 14);
         if (tone == ACCENT) {
             bg = p.primary;
             fg = p.onPrimary;
@@ -200,7 +270,7 @@ public final class Ui {
             fg = p.onErrorContainer;
             ripple = Palette.withAlpha(p.error, 0.18f);
         } else if (tone == GHOST) {
-            bg = Color.TRANSPARENT;
+            bg = p.surfaceContainer;
             fg = p.onSurface;
             ripple = Palette.withAlpha(p.onSurface, 0.10f);
         } else {
@@ -208,7 +278,7 @@ public final class Ui {
             fg = p.onSecondaryContainer;
             ripple = Palette.withAlpha(p.onSecondaryContainer, 0.16f);
         }
-        box.setBackground(ripple(bg, radius, ripple));
+        box.setBackground(ripple(bg, dp(context, 100), ripple));
         box.setClickable(true);
         box.setFocusable(true);
         box.setContentDescription(label);
@@ -229,7 +299,7 @@ public final class Ui {
     public static TextView chip(Context context, Palette p, CharSequence label, int bg, int fg) {
         TextView v = text(context, label, 12, fg, true);
         v.setBackground(rounded(bg, dp(context, 100)));
-        v.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
+        v.setPadding(dp(context, 11), dp(context, 5), dp(context, 11), dp(context, 5));
         v.setGravity(Gravity.CENTER);
         return v;
     }
@@ -237,8 +307,8 @@ public final class Ui {
     public static LinearLayout statusChip(Context context, Palette p, String label, String tone) {
         LinearLayout box = row(context);
         box.setBackground(rounded(p.statusBg(tone), dp(context, 100)));
-        box.setPadding(dp(context, 9), dp(context, 4), dp(context, 10), dp(context, 4));
-        View dot = dot(context, p.statusDot(tone), 7);
+        box.setPadding(dp(context, 10), dp(context, 5), dp(context, 11), dp(context, 5));
+        View dot = dot(context, p.statusDot(tone), 6);
         box.addView(dot);
         TextView t = text(context, label, 12, p.statusFg(tone), true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
@@ -248,17 +318,19 @@ public final class Ui {
         return box;
     }
 
-    public static TextView sectionLabel(Context context, Palette p, CharSequence value) {
-        TextView v = text(context, value, 11, p.muted, true);
-        v.setLetterSpacing(0.08f);
-        v.setAllCaps(true);
-        return v;
+    /** Card / group title, 16 medium. */
+    public static LinearLayout sectionLabel(Context context, Palette p, CharSequence value) {
+        LinearLayout row = row(context);
+        TextView label = text(context, value, 16, p.onSurface, true);
+        label.setSingleLine(true);
+        row.addView(label);
+        return row;
     }
 
     public static FrameLayout iconBadge(Context context, Palette p, int res, int bg, int fg,
                                         int sizeDp, int iconDp) {
         FrameLayout box = new FrameLayout(context);
-        box.setBackground(rounded(bg, dp(context, sizeDp * 0.32f)));
+        box.setBackground(rounded(bg, dp(context, 16)));
         FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(
                 dp(context, iconDp), dp(context, iconDp));
         ilp.gravity = Gravity.CENTER;
@@ -283,16 +355,16 @@ public final class Ui {
         LinearLayout tile = column(context);
         tile.setGravity(Gravity.CENTER);
         tile.setPadding(0, dp(context, 10), 0, dp(context, 8));
-        tile.setBackground(ripple(Color.TRANSPARENT, dp(context, 18),
+        tile.setBackground(ripple(Color.TRANSPARENT, dp(context, 16),
                 Palette.withAlpha(fg, 0.12f)));
         tile.setClickable(true);
         tile.setFocusable(true);
         tile.setContentDescription(label);
 
-        FrameLayout badge = iconBadge(context, p, res, bg, fg, 42, 20);
-        tile.addView(badge, new LinearLayout.LayoutParams(dp(context, 42), dp(context, 42)));
+        FrameLayout badge = iconBadge(context, p, res, bg, fg, 40, 20);
+        tile.addView(badge, new LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)));
 
-        TextView labelView = text(context, label, 12, p.onSurface, true);
+        TextView labelView = text(context, label, 12.5f, p.onSurface, true);
         labelView.setGravity(Gravity.CENTER);
         labelView.setSingleLine(true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
@@ -303,11 +375,10 @@ public final class Ui {
     }
 
     public static TextView codeChip(Context context, Palette p, String code) {
-        TextView v = text(context, code, 11, p.onSurface, false);
-        v.setTypeface(MONO);
-        v.setBackground(rippleStroke(p.surfaceContainerHigh, dp(context, 6),
+        TextView v = mono(context, code, 11.5f, p.onSurface, false);
+        v.setBackground(rippleStroke(p.surfaceContainer, dp(context, 100),
                 p.outlineVariant, Palette.withAlpha(p.onSurface, 0.10f)));
-        v.setPadding(dp(context, 7), dp(context, 3), dp(context, 7), dp(context, 3));
+        v.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
         v.setClickable(true);
         v.setFocusable(true);
         v.setOnClickListener(x -> copy(context, code, code));
@@ -320,7 +391,8 @@ public final class Ui {
         int bg = info ? p.tertiaryContainer : p.errorContainer;
         int fg = info ? p.onTertiaryContainer : p.onErrorContainer;
         box.setBackground(rounded(bg, dp(context, 16)));
-        box.setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12));
+        box.setPadding(dp(context, 14), dp(context, 12),
+                dp(context, 14), dp(context, 12));
         box.setGravity(Gravity.TOP);
         ImageView icon = icon(context, info ? R.drawable.info : R.drawable.warning, 18, fg);
         box.addView(icon);
@@ -340,8 +412,8 @@ public final class Ui {
             column.addView(codeRow, rlp);
         }
         if (!TextUtils.isEmpty(action) && onAction != null) {
-            TextView a = text(context, action, 12, fg, true);
-            a.setPadding(dp(context, 12), 0, dp(context, 4), 0);
+            TextView a = text(context, action, 13, fg, true);
+            a.setPadding(dp(context, 10), 0, dp(context, 2), 0);
             a.setGravity(Gravity.CENTER);
             a.setMinHeight(dp(context, 44));
             a.setClickable(true);
@@ -359,10 +431,10 @@ public final class Ui {
         bar.setIndeterminateTintList(ColorStateList.valueOf(p.primary));
         bar.setLayoutParams(new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20)));
         r.addView(bar);
-        TextView t = text(context, label, 14, p.muted, false);
+        TextView t = text(context, label, 13, p.muted, false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(context, 10);
+        lp.leftMargin = dp(context, 12);
         r.addView(t, lp);
         card.addView(r);
         return card;
@@ -372,12 +444,13 @@ public final class Ui {
                                      String message) {
         LinearLayout card = card(context, p);
         card.setGravity(Gravity.CENTER);
-        card.setPadding(dp(context, 20), dp(context, 28), dp(context, 20), dp(context, 28));
-        card.addView(icon(context, iconRes, 32, p.muted));
+        card.setPadding(dp(context, 20), dp(context, 30), dp(context, 20), dp(context, 30));
+        FrameLayout badge = iconBadge(context, p, iconRes, p.surfaceContainer, p.muted, 56, 28);
+        card.addView(badge, new LinearLayout.LayoutParams(dp(context, 56), dp(context, 56)));
         TextView t = text(context, title, 16, p.onSurface, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = dp(context, 12);
+        tlp.topMargin = dp(context, 14);
         t.setGravity(Gravity.CENTER);
         card.addView(t, tlp);
         TextView m = text(context, message, 13, p.muted, false);
@@ -395,7 +468,7 @@ public final class Ui {
 
     public static LinearLayout field(Context context, Palette p, String label, View control) {
         LinearLayout f = column(context);
-        TextView l = text(context, label, 12, p.muted, false);
+        TextView l = overline(context, p, label);
         f.addView(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -417,15 +490,16 @@ public final class Ui {
 
     public static void toast(Activity activity, Palette p, String message) {
         if (activity == null || activity.isFinishing()) return;
-        TextView v = text(activity, message, 13, p.onSurface, false);
-        v.setBackground(roundedStroke(p.surfaceBright, dp(activity, 100), p.outlineVariant));
-        v.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
+        TextView v = text(activity, message, 13, p.surface, false);
+        v.setBackground(rounded(p.onSurface, dp(activity, 100)));
+        v.setPadding(dp(activity, 18), dp(activity, 12),
+                dp(activity, 18), dp(activity, 12));
         v.setElevation(dp(activity, 8));
-        v.setMaxWidth(dp(activity, 320));
+        v.setMaxWidth(dp(activity, 330));
         Toast toast = new Toast(activity);
         toast.setDuration(Toast.LENGTH_SHORT);
         toast.setView(v);
-        toast.setGravity(Gravity.BOTTOM, 0, dp(activity, 100));
+        toast.setGravity(Gravity.BOTTOM, 0, dp(activity, 104));
         toast.show();
     }
 
@@ -446,7 +520,7 @@ public final class Ui {
         view.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(420)
+                .setDuration(320)
                 .setInterpolator(new PathInterpolator(0.05f, 0.7f, 0.1f, 1f))
                 .start();
     }
@@ -471,12 +545,20 @@ public final class Ui {
         return h;
     }
 
+    /** Near-black or white, whichever reads on the given fill. */
+    public static int readableOn(int color) {
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        double luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+        return luminance > 0.55 ? 0xFF141414 : 0xFFFFFFFF;
+    }
+
     // ── Button ──────────────────────────────────────────────────────────────
 
     public static final class UiButton extends TextView {
         private final Palette palette;
         private final int kind;
-        private boolean filledBlock;
 
         UiButton(Context context, Palette p, CharSequence label, int kind) {
             super(context);
@@ -506,31 +588,30 @@ public final class Ui {
                 case TONAL:
                     fill = palette.secondaryContainer;
                     fg = palette.onSecondaryContainer;
-                    stroke = palette.outlineVariant;
-                    rippleColor = Palette.withAlpha(fg, 0.16f);
+                    rippleColor = Palette.withAlpha(fg, 0.12f);
                     break;
                 case TEXT:
                     fill = Color.TRANSPARENT;
                     fg = palette.primary;
-                    rippleColor = Palette.withAlpha(palette.primary, 0.10f);
+                    rippleColor = Palette.withAlpha(fg, 0.10f);
                     break;
                 case DANGER:
                     fill = Color.TRANSPARENT;
                     fg = palette.error;
-                    stroke = palette.error;
+                    stroke = Palette.withAlpha(palette.error, 0.55f);
                     rippleColor = Palette.withAlpha(palette.error, 0.10f);
                     break;
                 default:
                     fill = palette.primary;
                     fg = palette.onPrimary;
-                    rippleColor = Palette.withAlpha(palette.onPrimary, 0.18f);
+                    rippleColor = Palette.withAlpha(fg, 0.18f);
                     break;
             }
             setTextColor(fg);
             if (stroke != Color.TRANSPARENT) {
-                setBackground(rippleStroke(fill, dp(c, 18), stroke, rippleColor));
+                setBackground(rippleStroke(fill, dp(c, 100), stroke, rippleColor));
             } else {
-                setBackground(ripple(fill, dp(c, 18), rippleColor));
+                setBackground(ripple(fill, dp(c, 100), rippleColor));
             }
             setAlpha(isEnabled() ? 1f : 0.38f);
         }
@@ -542,7 +623,6 @@ public final class Ui {
         }
 
         public UiButton block() {
-            filledBlock = true;
             return this;
         }
     }
@@ -559,18 +639,21 @@ public final class Ui {
             this.palette = p;
             this.mono = mono;
             setHint(hint);
-            setHintTextColor(p.muted);
+            setHintTextColor(Palette.withAlpha(p.muted, 0.85f));
             setTextColor(p.onSurface);
             setTextSize(14);
             setTypeface(mono ? MONO : REGULAR);
             setIncludeFontPadding(false);
             setSingleLine(true);
             setGravity(Gravity.CENTER_VERTICAL);
-            setPadding(dp(context, 16), 0, dp(context, 16), 0);
-            setMinHeight(dp(context, 52));
+            setPadding(dp(context, 18), 0, dp(context, 18), 0);
+            setMinHeight(dp(context, 44));
             setBackground(null);
             setSelectAllOnFocus(false);
-            if (mono) setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+            setHighlightColor(Palette.withAlpha(p.primary, 0.25f));
+            setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    | (mono ? InputType.TYPE_TEXT_VARIATION_URI
+                    : InputType.TYPE_TEXT_VARIATION_NORMAL));
             paintBackground();
         }
 
@@ -580,22 +663,32 @@ public final class Ui {
         }
 
         private void paintBackground() {
+            Context c = getContext();
+            float radius = dp(c, 100);
             int fill = palette.surfaceBright;
-            int strokeColor;
+            int border;
             int width;
             if (invalid) {
-                strokeColor = palette.error;
-                width = dp(getContext(), 2);
+                border = palette.error;
+                width = 2;
             } else if (hasFocus()) {
-                strokeColor = palette.primary;
-                width = dp(getContext(), 2);
+                border = palette.primary;
+                width = 2;
             } else {
-                strokeColor = palette.outline;
-                width = dp(getContext(), 1);
+                border = palette.outline;
+                width = 1;
             }
-            GradientDrawable g = rounded(fill, dp(getContext(), 100));
-            g.setStroke(width, strokeColor);
-            setBackground(g);
+            GradientDrawable ring = new GradientDrawable();
+            ring.setColor(Color.TRANSPARENT);
+            ring.setCornerRadius(radius);
+            ring.setStroke(dp(c, width), border);
+            GradientDrawable inner = rounded(fill, radius);
+            setBackground(new LayerDrawable(new Drawable[]{
+                    ring, new InsetDrawable(inner, dp(c, width), dp(c, width),
+                    dp(c, width), dp(c, width))
+            }));
+            // A replacement background can drop the content inset on some builds.
+            setPadding(dp(c, 18), 0, dp(c, 18), 0);
         }
 
         @Override
@@ -606,7 +699,7 @@ public final class Ui {
         }
     }
 
-    // ── Segmented control ───────────────────────────────────────────────────
+    // ── Segmented pill ──────────────────────────────────────────────────────
 
     public static final class Segmented extends LinearLayout {
         public interface OnChange {
@@ -624,20 +717,23 @@ public final class Ui {
             this.selected = selected;
             this.onChange = onChange;
             setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
             setBackground(rounded(p.surfaceContainer, dp(context, 100)));
-            setPadding(dp(context, 3), dp(context, 3), dp(context, 3), dp(context, 3));
+            setPadding(dp(context, 4), dp(context, 4),
+                    dp(context, 4), dp(context, 4));
             for (int i = 0; i < labels.length; i++) {
                 final int index = i;
                 TextView tab = text(context, labels[i], 13, p.muted, true);
                 tab.setGravity(Gravity.CENTER);
-                tab.setMinHeight(dp(context, 40));
+                tab.setSingleLine(true);
+                tab.setMinHeight(dp(context, 38));
+                tab.setPadding(dp(context, 8), 0, dp(context, 8), 0);
                 tab.setClickable(true);
                 tab.setFocusable(true);
                 tab.setOnClickListener(v -> choose(index));
-                LayoutParams lp = new LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 tabs.add(tab);
-                addView(tab, lp);
+                addView(tab, new LinearLayout.LayoutParams(
+                        0, dp(context, 38), 1f));
             }
             paint();
         }
@@ -657,17 +753,14 @@ public final class Ui {
 
         private void paint() {
             for (int i = 0; i < tabs.size(); i++) {
-                TextView tab = tabs.get(i);
                 boolean on = i == selected;
+                TextView tab = tabs.get(i);
                 tab.setTextColor(on ? palette.onSurface : palette.muted);
-                if (on) {
-                    tab.setBackground(rippleStroke(palette.surfaceBright, dp(getContext(), 100),
-                            palette.outlineVariant,
-                            Palette.withAlpha(palette.onSurface, 0.08f)));
-                } else {
-                    tab.setBackground(ripple(Color.TRANSPARENT, dp(getContext(), 100),
-                            Palette.withAlpha(palette.onSurface, 0.06f)));
-                }
+                tab.setBackground(on
+                        ? rippleStroke(palette.surfaceBright, dp(getContext(), 100),
+                        palette.outlineVariant, Palette.withAlpha(palette.onSurface, 0.08f))
+                        : ripple(Color.TRANSPARENT, dp(getContext(), 100),
+                        Palette.withAlpha(palette.onSurface, 0.06f)));
             }
         }
     }

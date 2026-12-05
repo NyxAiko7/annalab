@@ -73,6 +73,21 @@ public final class Models {
         public long size = 0;
         public String modified = "";
         public boolean binary = false;
+        public boolean image = false;
+
+        public boolean isImage() {
+            return image || looksLikeImage(name);
+        }
+
+        private static boolean looksLikeImage(String name) {
+            if (name == null) return false;
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
+            return lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                    || lower.endsWith(".png") || lower.endsWith(".gif")
+                    || lower.endsWith(".webp") || lower.endsWith(".bmp")
+                    || lower.endsWith(".heic") || lower.endsWith(".heif")
+                    || lower.endsWith(".avif");
+        }
     }
 
     public static final class FileContent {

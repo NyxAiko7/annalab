@@ -118,6 +118,8 @@ Annalab agent installer ${VERSION}
   ANNALAB_BIND=0.0.0.0       адрес прослушивания
   ANNALAB_ALLOW_SHELL=1      разрешить консоль (root-команды)
   ANNALAB_ALLOW_POWER=0      запретить выключение/перезагрузку
+  ANNALAB_ALLOW_UPLOAD=0     запретить загрузку файлов
+  ANNALAB_MAX_UPLOAD_MB=4096 предел размера загрузки
   ANNALAB_INIT=systemd       systemd | openrc | runit | sysv
   ANNALAB_REPO=owner/repo    репозиторий для загрузки agent.py
   ANNALAB_BRANCH=main        ветка
@@ -238,12 +240,18 @@ load_conf() {
     PORT="${ANNALAB_PORT:-$(conf_get ANNALAB_PORT || true)}"
     ALLOW_SHELL="${ANNALAB_ALLOW_SHELL:-$(conf_get ANNALAB_ALLOW_SHELL || true)}"
     ALLOW_POWER="${ANNALAB_ALLOW_POWER:-$(conf_get ANNALAB_ALLOW_POWER || true)}"
+    ALLOW_UPLOAD="${ANNALAB_ALLOW_UPLOAD:-$(conf_get ANNALAB_ALLOW_UPLOAD || true)}"
+    MAX_UPLOAD_MB="${ANNALAB_MAX_UPLOAD_MB:-$(conf_get ANNALAB_MAX_UPLOAD_MB || true)}"
 
     PORT="${PORT:-8787}"
     BIND="${BIND:-0.0.0.0}"
     ROOT="${ROOT:-$(default_root)}"
     [[ "$ALLOW_SHELL" == "1" ]] || ALLOW_SHELL=0
     [[ "$ALLOW_POWER" == "0" ]] || ALLOW_POWER=1
+    [[ "$ALLOW_UPLOAD" == "0" ]] || ALLOW_UPLOAD=1
+    MAX_UPLOAD_MB="${MAX_UPLOAD_MB:-2048}"
+    [[ "$MAX_UPLOAD_MB" =~ ^[0-9]+$ ]] && (( MAX_UPLOAD_MB > 0 )) \
+        || MAX_UPLOAD_MB=2048
 }
 
 gen_token() {
@@ -347,6 +355,7 @@ print_summary() {
     echo -e "  ${ACC}┃${NC} ${DIM}Корень    ${NC} ${ROOT}"
     echo -e "  ${ACC}┃${NC} ${DIM}Консоль   ${NC} $([[ "$ALLOW_SHELL" == "1" ]] && echo "включена" || echo "выключена")"
     echo -e "  ${ACC}┃${NC} ${DIM}Питание   ${NC} $([[ "$ALLOW_POWER" == "1" ]] && echo "включено" || echo "выключено")"
+    echo -e "  ${ACC}┃${NC} ${DIM}Загрузка  ${NC} $([[ "$ALLOW_UPLOAD" == "1" ]] && echo "до ${MAX_UPLOAD_MB} МиБ" || echo "выключена")"
     echo -e "  ${ACC}┃${NC} ${DIM}Служба    ${NC} ${SERVICE} (${INIT})"
     echo
     if [[ "$ALLOW_SHELL" == "1" ]]; then
@@ -398,6 +407,8 @@ write_config() {
         echo "ANNALAB_PORT=\"${PORT}\""
         echo "ANNALAB_ALLOW_SHELL=\"${ALLOW_SHELL}\""
         echo "ANNALAB_ALLOW_POWER=\"${ALLOW_POWER}\""
+        echo "ANNALAB_ALLOW_UPLOAD=\"${ALLOW_UPLOAD}\""
+        echo "ANNALAB_MAX_UPLOAD_MB=\"${MAX_UPLOAD_MB}\""
     } > "$tmp"
     install -m 0600 "$tmp" "$CONF_FILE"
     rm -f "$tmp"
@@ -412,6 +423,8 @@ write_config() {
             echo "export ANNALAB_PORT=\"${PORT}\""
             echo "export ANNALAB_ALLOW_SHELL=\"${ALLOW_SHELL}\""
             echo "export ANNALAB_ALLOW_POWER=\"${ALLOW_POWER}\""
+            echo "export ANNALAB_ALLOW_UPLOAD=\"${ALLOW_UPLOAD}\""
+            echo "export ANNALAB_MAX_UPLOAD_MB=\"${MAX_UPLOAD_MB}\""
         } > "$tmp"
         install -m 0600 "$tmp" "$OPENRC_CONF"
         rm -f "$tmp"
@@ -481,7 +494,7 @@ name="@SERVICE@"
 description="Annalab agent — HTTP bridge for the Android panel"
 
 if [ -r "@CONF@" ]; then . "@CONF@"; fi
-export ANNALAB_TOKEN ANNALAB_ROOT ANNALAB_BIND ANNALAB_PORT ANNALAB_ALLOW_SHELL ANNALAB_ALLOW_POWER
+export ANNALAB_TOKEN ANNALAB_ROOT ANNALAB_BIND ANNALAB_PORT ANNALAB_ALLOW_SHELL ANNALAB_ALLOW_POWER ANNALAB_ALLOW_UPLOAD ANNALAB_MAX_UPLOAD_MB
 
 command="@PYTHON@"
 command_args="@AGENT@"
@@ -551,7 +564,7 @@ PIDFILE="/run/@SERVICE@.pid"
 LOGFILE="@LOG@"
 
 if [ -r "@CONF@" ]; then . "@CONF@"; fi
-export ANNALAB_TOKEN ANNALAB_ROOT ANNALAB_BIND ANNALAB_PORT ANNALAB_ALLOW_SHELL ANNALAB_ALLOW_POWER
+export ANNALAB_TOKEN ANNALAB_ROOT ANNALAB_BIND ANNALAB_PORT ANNALAB_ALLOW_SHELL ANNALAB_ALLOW_POWER ANNALAB_ALLOW_UPLOAD ANNALAB_MAX_UPLOAD_MB
 
 start() {
     if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
@@ -773,7 +786,7 @@ do_install() {
     collect_settings
     print_summary
     confirm_install
-    log "install: init=$INIT port=$PORT root=$ROOT shell=$ALLOW_SHELL power=$ALLOW_POWER"
+    log "install: init=$INIT port=$PORT root=$ROOT shell=$ALLOW_SHELL power=$ALLOW_POWER upload=$ALLOW_UPLOAD max_upload=${MAX_UPLOAD_MB}MiB"
 
     step "Файлы агента"
     mkdir -p "$AGENT_DIR" "$CONF_DIR" "$DATA_DIR" "$(dirname "$LOG_FILE")"
